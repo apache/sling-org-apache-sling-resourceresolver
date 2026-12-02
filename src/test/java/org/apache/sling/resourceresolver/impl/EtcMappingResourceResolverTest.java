@@ -272,7 +272,7 @@ public class EtcMappingResourceResolverTest {
      * Such a path must still resolve to the resource.
      */
     @Test
-    public void internal_redirect_to_root_resolves_resource_below_root() throws Exception {
+    public void internal_redirect_to_root_resolves_resource_below_root() {
         buildResource(
                 "example",
                 http,
