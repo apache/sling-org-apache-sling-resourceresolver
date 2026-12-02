@@ -173,7 +173,6 @@ public class AliasStaleIndexOakTest {
         Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {"0-changed"});
 
         createIndexedAliasesAndChange(false, changes);
-        // createIndexedVanityPaths();
         startResourceResolver();
 
         assertAliasInitializationCompleted();
@@ -188,7 +187,8 @@ public class AliasStaleIndexOakTest {
      */
     private void createIndexedAliasesAndChange(boolean multiValued, Map<Integer, String[]> changes)
             throws RepositoryException {
-        repository.createAsyncLuceneIndex("slingAlias", "sling:alias", "first([sling:alias])");
+        repository.createSlingResourceResolverIndex3();
+
         Node root = repository
                 .getSession()
                 .getRootNode()
@@ -197,9 +197,6 @@ public class AliasStaleIndexOakTest {
         for (int i = 0; i < NODE_COUNT; i++) {
             root.addNode(nodeName(i), "nt:unstructured").setProperty("sling:alias", aliases(i, multiValued));
         }
-
-        // create vanity path index as well in order to reduce noise in test output
-        repository.createAsyncLuceneIndex("vanityAlias", "sling:vanityPath", "first([sling:vanityPath])");
 
         repository.getSession().save();
         repository.runAsyncIndexing();
