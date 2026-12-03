@@ -157,18 +157,9 @@ public class OakTestRepository implements AutoCloseable {
 
     /**
      * Idempotently creates or updates the {@code slingResourceResolver-3} asynchronous Lucene index
-     * under {@code /oak:index} for Apache Sling / AEM resource resolver queries.
-     *
-     * <p>Configures a Lucene index tagged with {@code slingResourceResolver} (using {@code tag}
-     * selection policy and {@code async}/{@code nrt} indexing lanes, excluding {@code /jcr:system})
-     * and rebuilds {@code indexRules/nt:base/properties} with synchronous and ordered/function
-     * definitions for {@code sling:vanityPath} ({@code vanityPath} and {@code firstVanityPath})
-     * and {@code sling:alias} ({@code alias} and {@code firstAlias}). Reuses an existing index node
-     * if present, replaces any existing {@code indexRules} subtree, sets {@code reindex = true},
-     * and persists changes via {@link Session#save()}.
-     *
-     * @throws RepositoryException if reading, creating, modifying, or saving JCR nodes or
-     *                             properties fails
+     * under {@code /oak:index} for resource resolver initialization.
+     * <p>
+     * This is the index used in AEM as of end of 2025), thus the very specific naming.
      */
     void createSlingResourceResolverIndex3() throws RepositoryException {
         String indexName = "slingResourceResolver-3";
