@@ -172,11 +172,18 @@ public class OakTestRepository implements AutoCloseable {
         index.setProperty("compatVersion", 2L);
         index.setProperty("costPerEntry", 0.95d);
         index.setProperty("type", "lucene");
-        index.setProperty("async", new String[] {"async", "nrt"});
         index.setProperty("evaluatePathRestrictions", true);
         index.setProperty("excludedPaths", new String[] {"/jcr:system"});
+
+        // Index definition in AEM has "false"
         index.setProperty("reindex", true);
+
+        // does this one matter?
         index.setProperty("seed", 4785600142366362255L);
+
+        // difference to index deployed in AEM: only "async" lane, AEM also has "nrt"; adding "nrt"
+        // causes the tests in AliasStaleIndexOakTest to pass when they are supposed to fail
+        index.setProperty("async", new String[] {ASYNC_LANE /*, "nrt" */});
 
         // tags property actually not used because selectionPolicy is not set.
         // probably leftover from when the exact shape of the index was discussed.
