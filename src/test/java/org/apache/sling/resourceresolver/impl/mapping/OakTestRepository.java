@@ -159,7 +159,8 @@ public class OakTestRepository implements AutoCloseable {
      * Idempotently creates or updates the {@code slingResourceResolver-3} asynchronous Lucene index
      * under {@code /oak:index} for resource resolver initialization.
      * <p>
-     * This is the index used in AEM as of end of 2025), thus the very specific naming.
+     * This is the index used in AEM (as of end of 2025), thus the very specific naming (as
+     * obtained from {@code /oak:index/slingResourceResolver-3.infinity.json})
      */
     void createSlingResourceResolverIndex3() throws RepositoryException {
         String indexName = "slingResourceResolver-3";
@@ -170,13 +171,16 @@ public class OakTestRepository implements AutoCloseable {
 
         index.setProperty("compatVersion", 2L);
         index.setProperty("costPerEntry", 0.95d);
-        index.setProperty("tags", new String[] {"slingResourceResolver"});
-        index.setProperty("selectionPolicy", "tag");
         index.setProperty("type", "lucene");
         index.setProperty("async", new String[] {"async", "nrt"});
         index.setProperty("evaluatePathRestrictions", true);
         index.setProperty("excludedPaths", new String[] {"/jcr:system"});
         index.setProperty("reindex", true);
+        index.setProperty("seed", 4785600142366362255L);
+
+        // tags property actually not used because selectionPolicy is not set.
+        // probably leftover from when the exact shape of the index was discussed.
+        index.setProperty("tags", new String[] {"slingResourceResolver"});
 
         if (index.hasNode("indexRules")) {
             index.getNode("indexRules").remove();
