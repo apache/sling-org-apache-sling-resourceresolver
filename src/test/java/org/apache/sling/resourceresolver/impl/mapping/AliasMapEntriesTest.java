@@ -114,8 +114,10 @@ public class AliasMapEntriesTest extends AbstractMappingMapEntriesTest {
         return List.of(new Object[][] {
             {!cache, !background, PagingBehavior.UNPAGED}, // no cache, not in background, paging irrelevant
             {cache, !background, PagingBehavior.UNPAGED}, // cache, not in background, no paging
-            {cache, !background, PagingBehavior.PAGED}, // cache, not in background, paging
-            {cache, background, PagingBehavior.PAGED} // cache, in background, paging
+            {cache, !background, PagingBehavior.PAGED_FIRST}, // cache, not in background, paging
+            {cache, background, PagingBehavior.PAGED_FIRST}, // cache, in background, paging
+            {cache, !background, PagingBehavior.PAGED_PATH}, // cache, not in background, paging
+            {cache, background, PagingBehavior.PAGED_PATH} // cache, in background, paging
         });
     }
 
@@ -384,7 +386,7 @@ public class AliasMapEntriesTest extends AbstractMappingMapEntriesTest {
                         } else if (query.equals(AQ_SIMPLE) || matchesPagedQuery(query)) {
                             return List.of(aliasResource).iterator();
                         } else {
-                            throw new RuntimeException("unexpected query: " + query);
+                            throw new RuntimeException("unexpected query for mode " + pagingMode + ": " + query);
                         }
                     }
                 });
@@ -1351,34 +1353,52 @@ public class AliasMapEntriesTest extends AbstractMappingMapEntriesTest {
 
     // utilities for testing alias queries
 
-    // used for paged query of all
-    private static final String AQ_PAGED_START =
-            "SELECT [sling:alias] FROM [nt:base] WHERE NOT isdescendantnode('/jcr:system') AND [sling:alias] IS NOT NULL AND FIRST([sling:alias]) >= '";
-    private static final String AQ_PAGED_END = "' ORDER BY FIRST([sling:alias])";
+    // used for paged queries -- implementation detail1!
+    private static String SELECT = "SELECT [sling:alias] FROM [nt:base]";
 
-    private static final Pattern AQ_PAGED_PATTERN =
-            Pattern.compile(Pattern.quote(AQ_PAGED_START) + "(?<path>\\p{Alnum}*)" + Pattern.quote(AQ_PAGED_END));
+    private static String FIRST_COND = "FIRST([sling:alias])";
+
+    private static final String AQ_PAGED_START3 = SELECT
+            + " WHERE NOT isdescendantnode('/jcr:system') AND [sling:alias] IS NOT NULL AND " + FIRST_COND + " >= '";
+    private static final String AQ_PAGED_END3 = "' ORDER BY " + FIRST_COND;
+
+    private static String PATH_COND = "if(exists([sling:alias]), path(), null)";
+
+    private static final String AQ_PAGED_START4 = SELECT
+            + " WHERE NOT isdescendantnode('/jcr:system') AND [sling:alias] IS NOT NULL AND " + PATH_COND + " > '";
+    private static final String AQ_PAGED_END4 = "' ORDER BY " + PATH_COND;
+
+    private static final Pattern AQ_PAGED_PATTERN3 =
+            Pattern.compile(Pattern.quote(AQ_PAGED_START3) + "(?<path>\\p{Alnum}*)" + Pattern.quote(AQ_PAGED_END3));
+
+    private static final Pattern AQ_PAGED_PATTERN4 =
+            Pattern.compile(Pattern.quote(AQ_PAGED_START4) + "(?<path>\\p{Alnum}*)" + Pattern.quote(AQ_PAGED_END4));
 
     // used when paged query not available
     private static final String AQ_SIMPLE =
-            "SELECT [sling:alias] FROM [nt:base] WHERE NOT isdescendantnode('/jcr:system') AND [sling:alias] IS NOT NULL";
+            SELECT + " WHERE NOT isdescendantnode('/jcr:system') AND [sling:alias] IS NOT NULL";
 
     // sanity test on matcher
     @Test
     public void testMatcher() {
-        assertTrue(AQ_PAGED_PATTERN.matcher(AQ_PAGED_START + AQ_PAGED_END).matches());
-        assertTrue(
-                AQ_PAGED_PATTERN.matcher(AQ_PAGED_START + "xyz" + AQ_PAGED_END).matches());
+        assertTrue(AQ_PAGED_PATTERN3.matcher(AQ_PAGED_START3 + AQ_PAGED_END3).matches());
+        assertTrue(AQ_PAGED_PATTERN3
+                .matcher(AQ_PAGED_START3 + "xyz" + AQ_PAGED_END3)
+                .matches());
         assertEquals(
                 1,
-                AQ_PAGED_PATTERN.matcher(AQ_PAGED_START + "xyz" + AQ_PAGED_END).groupCount());
-        Matcher m1 = AQ_PAGED_PATTERN.matcher(AQ_PAGED_START + "xyz" + AQ_PAGED_END);
+                AQ_PAGED_PATTERN3
+                        .matcher(AQ_PAGED_START3 + "xyz" + AQ_PAGED_END3)
+                        .groupCount());
+        Matcher m1 = AQ_PAGED_PATTERN3.matcher(AQ_PAGED_START3 + "xyz" + AQ_PAGED_END3);
         assertTrue(m1.find());
         assertEquals("xyz", m1.group("path"));
     }
 
     private boolean matchesPagedQuery(String query) {
-        return AQ_PAGED_PATTERN.matcher(query).matches();
+        return pagingMode == PagingBehavior.PAGED_FIRST
+                ? AQ_PAGED_PATTERN3.matcher(query).matches()
+                : AQ_PAGED_PATTERN4.matcher(query).matches();
     }
 
     private Resource createMockedResource(Resource parent, String name) {

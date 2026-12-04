@@ -56,7 +56,8 @@ public class QueryBuildHelper {
 
     public enum PagingBehavior {
         UNPAGED,
-        PAGED;
+        PAGED_FIRST,
+        PAGED_PATH;
 
         /**
          * Resolves the query paging behavior from a system property.
@@ -64,14 +65,14 @@ public class QueryBuildHelper {
          * <p>Reads the system property named by {@code propname} and resolves it via
          * {@link #valueOf(String)} after trimming and uppercasing. If the property is
          * null, blank, or does not match a known {@link PagingBehavior}, this method
-         * logs an error (when invalid) and falls back to {@link #PAGED}.
+         * logs an error (when invalid) and falls back to {@link #PAGED_FIRST}.
          *
          * @param propname the name of the system property to read; may be null or blank
-         * @return the resolved {@link PagingBehavior}, defaulting to {@link #PAGED}
+         * @return the resolved {@link PagingBehavior}, defaulting to {@link #PAGED_FIRST}
          */
         // TODO: update when more paging methods are added
         public static PagingBehavior getPagingBehaviour(@NotNull String propname) {
-            PagingBehavior defaultVal = PAGED;
+            PagingBehavior defaultVal = PAGED_FIRST;
 
             String raw = System.getProperty(propname);
             if (raw == null || raw.isBlank()) {
