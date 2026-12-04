@@ -61,7 +61,6 @@ import static org.junit.Assert.assertTrue;
  * last row read. When those differ, aliases are skipped, or the same page is read
  * again and again.
  */
-@Ignore("SLING-13387: Paged query for aliases fails due to stale alias index and shifting sling:alias values")
 public class AliasStaleIndexOakTest {
 
     /** the page size of the alias query */
@@ -124,6 +123,7 @@ public class AliasStaleIndexOakTest {
      * nodes in between are not loaded.
      */
     @Test
+    @Ignore("SLING-13387: Paged query for aliases fails due to stale alias index and shifting sling:alias values")
     public void aliasesAreLoadedWhenAnAliasWasChangedAfterIndexing() throws Exception {
         Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {"zzz-changed"});
 
@@ -135,10 +135,23 @@ public class AliasStaleIndexOakTest {
     }
 
     /**
+     * Sanity check: does init work when index is not stale?
+     */
+    @Test
+    public void aliasesAreLoadedWithoutAliasesChanged() throws Exception {
+        createIndexedAliasesAndChange(false, Map.of());
+        startResourceResolver();
+
+        assertAliasInitializationCompleted();
+        assertAllAliasesResolve(false, Map.of());
+    }
+
+    /**
      * Only the order of the aliases of a node is changed (no alias is added or
      * removed): as the first alias is used for paging, this has the same effect.
      */
     @Test
+    @Ignore("SLING-13387: Paged query for aliases fails due to stale alias index and shifting sling:alias values")
     public void multiValuedAliasesAreLoadedWhenTheirOrderWasChangedAfterIndexing() throws Exception {
         Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {secondAlias(PAGE_SIZE), alias(PAGE_SIZE)});
 
@@ -155,6 +168,7 @@ public class AliasStaleIndexOakTest {
      * rows again, so the alias initialization never completes.
      */
     @Test
+    @Ignore("SLING-13387: Paged query for aliases fails due to stale alias index and shifting sling:alias values")
     public void aliasInitializationCompletesWhenAnAliasWasChangedToAnEarlierValueAfterIndexing() throws Exception {
         Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {"0-changed"});
 
@@ -173,7 +187,8 @@ public class AliasStaleIndexOakTest {
      */
     private void createIndexedAliasesAndChange(boolean multiValued, Map<Integer, String[]> changes)
             throws RepositoryException {
-        repository.createAsyncLuceneIndex("slingAlias", "sling:alias", "first([sling:alias])");
+        repository.createSlingResourceResolverIndex3();
+
         Node root = repository
                 .getSession()
                 .getRootNode()
@@ -182,6 +197,7 @@ public class AliasStaleIndexOakTest {
         for (int i = 0; i < NODE_COUNT; i++) {
             root.addNode(nodeName(i), "nt:unstructured").setProperty("sling:alias", aliases(i, multiValued));
         }
+
         repository.getSession().save();
         repository.runAsyncIndexing();
 

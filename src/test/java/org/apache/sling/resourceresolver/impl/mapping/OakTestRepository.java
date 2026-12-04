@@ -143,35 +143,6 @@ public class OakTestRepository implements AutoCloseable {
     }
 
     /**
-     * Create an async Lucene index for a (multivalued) string property: an
-     * "is not null" index on the property, plus an ordered function index for
-     * each of the given expressions (for example {@code first([sling:alias])}),
-     * so that queries sorting on these expressions are sorted by the index.
-     */
-    void createAsyncLuceneIndex(String indexName, String propertyName, String... orderedExpressions)
-            throws RepositoryException {
-        Node index = session.getNode("/oak:index").addNode(indexName, "oak:QueryIndexDefinition");
-        index.setProperty("type", "lucene");
-        index.setProperty("async", new String[] {ASYNC_LANE});
-        index.setProperty("compatVersion", 2L);
-        index.setProperty("evaluatePathRestrictions", true);
-        index.setProperty("reindex", true);
-        Node properties = index.addNode("indexRules", "nt:unstructured")
-                .addNode("nt:base")
-                .addNode("properties");
-        Node property = properties.addNode("property", "nt:unstructured");
-        property.setProperty("name", propertyName);
-        property.setProperty("propertyIndex", true);
-        for (int i = 0; i < orderedExpressions.length; i++) {
-            Node ordered = properties.addNode("ordered" + i, "nt:unstructured");
-            ordered.setProperty("function", orderedExpressions[i]);
-            ordered.setProperty("propertyIndex", true);
-            ordered.setProperty("ordered", true);
-        }
-        session.save();
-    }
-
-    /**
      * @return whether the query engine supports the given condition (for example,
      *     the {@code if()} and {@code exists()} functions were added in OAK-12406)
      */
@@ -182,6 +153,81 @@ public class OakTestRepository implements AutoCloseable {
         } catch (InvalidQueryException e) {
             return false;
         }
+    }
+
+    /**
+     * Idempotently creates or updates the {@code slingResourceResolver-3} asynchronous Lucene index
+     * under {@code /oak:index} for resource resolver initialization.
+     * <p>
+     * This is the index used in AEM (as of end of 2025), thus the very specific naming (as
+     * obtained from {@code /oak:index/slingResourceResolver-3.infinity.json})
+     */
+    void createSlingResourceResolverIndex3() throws RepositoryException {
+        String indexName = "slingResourceResolver-3";
+        Node oakIndex = session.getNode("/oak:index");
+        Node index = oakIndex.hasNode(indexName)
+                ? oakIndex.getNode(indexName)
+                : oakIndex.addNode(indexName, "oak:QueryIndexDefinition");
+
+        index.setProperty("compatVersion", 2L);
+        index.setProperty("costPerEntry", 0.95d);
+        index.setProperty("type", "lucene");
+        index.setProperty("evaluatePathRestrictions", true);
+        index.setProperty("excludedPaths", new String[] {"/jcr:system"});
+
+        // Index definition in AEM has "false"
+        index.setProperty("reindex", true);
+
+        // difference to index deployed in AEM: only "async" lane, AEM also has "nrt"; adding "nrt"
+        // causes the tests in AliasStaleIndexOakTest to pass when they are supposed to fail. It is
+        // not set here because it makes it easier to reproduce the problem
+        index.setProperty("async", new String[] {ASYNC_LANE /*, "nrt" */});
+
+        // tags property actually not used because selectionPolicy is not set.
+        // probably leftover from when the exact shape of the index was discussed.
+        index.setProperty("tags", new String[] {"slingResourceResolver"});
+
+        if (index.hasNode("indexRules")) {
+            index.getNode("indexRules").remove();
+        }
+        Node properties = index.addNode("indexRules", "nt:unstructured")
+                .addNode("nt:base")
+                .addNode("properties");
+
+        addPropertyRule(properties, "vanityPath", "sling:vanityPath", null, false);
+        addPropertyRule(properties, "firstVanityPath", null, "first([sling:vanityPath])", true);
+        addPropertyRule(properties, "alias", "sling:alias", null, false);
+        addPropertyRule(properties, "firstAlias", null, "first([sling:alias])", true);
+
+        session.save();
+    }
+
+    /**
+     * Adds an {@code nt:unstructured} property definition node under an index rule's
+     * {@code properties} node with {@code sync = true} and {@code type = "String"}.
+     *
+     * @param properties   the {@code indexRules/<nodeType>/properties} node to append to
+     * @param nodeName     the child node name to create under {@code properties}
+     * @param propertyName optional JCR property name to index (sets {@code name} when non-null)
+     * @param function     optional Oak index function expression (sets {@code function} when non-null)
+     * @param ordered      whether to set {@code ordered = true} for sort/order-by support
+     * @throws RepositoryException if creating child nodes or setting JCR properties fails
+     */
+    private void addPropertyRule(
+            Node properties, String nodeName, String propertyName, String function, boolean ordered)
+            throws RepositoryException {
+        Node prop = properties.addNode(nodeName, "nt:unstructured");
+        if (propertyName != null) {
+            prop.setProperty("name", propertyName);
+        }
+        if (function != null) {
+            prop.setProperty("function", function);
+        }
+        if (ordered) {
+            prop.setProperty("ordered", true);
+        }
+        prop.setProperty("sync", true);
+        prop.setProperty("type", "String");
     }
 
     /**
