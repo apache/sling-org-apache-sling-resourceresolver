@@ -50,6 +50,7 @@ import org.slf4j.LoggerFactory;
 
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 /**
  * Alias cache initialization with an asynchronous index that does not yet reflect
@@ -124,10 +125,21 @@ public class AliasStaleIndexOakTest {
      */
     @Test
     @Ignore("SLING-13387: Paged query for aliases fails due to stale alias index and shifting sling:alias values")
-    public void aliasesAreLoadedWhenAnAliasWasChangedAfterIndexing() throws Exception {
+    public void aliasesAreLoadedWhenAnAliasWasChangedAfterIndexing3() throws Exception {
         Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {"zzz-changed"});
 
-        createIndexedAliasesAndChange(false, changes);
+        createIndexedAliasesAndChange(false, 3, changes);
+        startResourceResolver();
+
+        assertAliasInitializationCompleted();
+        assertAllAliasesResolve(false, changes);
+    }
+
+    @Test
+    public void aliasesAreLoadedWhenAnAliasWasChangedAfterIndexing4() throws Exception {
+        Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {"zzz-changed"});
+
+        createIndexedAliasesAndChange(false, 4, changes);
         startResourceResolver();
 
         assertAliasInitializationCompleted();
@@ -139,7 +151,7 @@ public class AliasStaleIndexOakTest {
      */
     @Test
     public void aliasesAreLoadedWithoutAliasesChanged() throws Exception {
-        createIndexedAliasesAndChange(false, Map.of());
+        createIndexedAliasesAndChange(false, 3, Map.of());
         startResourceResolver();
 
         assertAliasInitializationCompleted();
@@ -155,7 +167,7 @@ public class AliasStaleIndexOakTest {
     public void multiValuedAliasesAreLoadedWhenTheirOrderWasChangedAfterIndexing() throws Exception {
         Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {secondAlias(PAGE_SIZE), alias(PAGE_SIZE)});
 
-        createIndexedAliasesAndChange(true, changes);
+        createIndexedAliasesAndChange(true, 3, changes);
         startResourceResolver();
 
         assertAliasInitializationCompleted();
@@ -172,7 +184,7 @@ public class AliasStaleIndexOakTest {
     public void aliasInitializationCompletesWhenAnAliasWasChangedToAnEarlierValueAfterIndexing() throws Exception {
         Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {"0-changed"});
 
-        createIndexedAliasesAndChange(false, changes);
+        createIndexedAliasesAndChange(false, 3, changes);
         startResourceResolver();
 
         assertAliasInitializationCompleted();
@@ -185,8 +197,16 @@ public class AliasStaleIndexOakTest {
      * Create {@link #NODE_COUNT} nodes with aliases and an alias index, let the index
      * catch up, and then change the given aliases, so that the index is stale.
      */
-    private void createIndexedAliasesAndChange(boolean multiValued, Map<Integer, String[]> changes)
+    private void createIndexedAliasesAndChange(boolean multiValued, int indexVersion, Map<Integer, String[]> changes)
             throws RepositoryException {
+
+        if (indexVersion == 3) {
+            repository.createSlingResourceResolverIndex3();
+        } else if (indexVersion == 4) {
+            repository.createSlingResourceResolverIndex4();
+        } else {
+            fail("WTF");
+        }
         repository.createSlingResourceResolverIndex3();
 
         Node root = repository

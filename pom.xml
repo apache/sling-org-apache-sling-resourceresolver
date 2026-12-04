@@ -47,7 +47,7 @@
         <site.javadoc.exclude>**.internal.**</site.javadoc.exclude>
         <project.build.outputTimestamp>1791969856</project.build.outputTimestamp>
         <!-- used by the tests that run against an actual (in-memory) Oak repository -->
-        <oak.version>2.6.0</oak.version>
+        <oak.version>2.8.0</oak.version>
     </properties>
 
     <dependencies>
