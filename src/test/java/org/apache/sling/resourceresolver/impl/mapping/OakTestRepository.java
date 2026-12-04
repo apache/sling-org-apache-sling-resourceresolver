@@ -178,11 +178,9 @@ public class OakTestRepository implements AutoCloseable {
         // Index definition in AEM has "false"
         index.setProperty("reindex", true);
 
-        // does this one matter?
-        index.setProperty("seed", 4785600142366362255L);
-
         // difference to index deployed in AEM: only "async" lane, AEM also has "nrt"; adding "nrt"
-        // causes the tests in AliasStaleIndexOakTest to pass when they are supposed to fail
+        // causes the tests in AliasStaleIndexOakTest to pass when they are supposed to fail. It is
+        // not set here because it makes it easier to reproduce the problem
         index.setProperty("async", new String[] {ASYNC_LANE /*, "nrt" */});
 
         // tags property actually not used because selectionPolicy is not set.
