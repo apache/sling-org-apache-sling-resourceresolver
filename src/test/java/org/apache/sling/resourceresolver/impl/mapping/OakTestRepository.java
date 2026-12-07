@@ -241,7 +241,7 @@ public class OakTestRepository implements AutoCloseable {
 
         // new in slingResourceResolver-4
 
-        addPropertyRule(properties, "pathVanityPath", null, "if (exists([sling:vanityPath]) path(), null)", true);
+        addPropertyRule(properties, "pathVanityPath", null, "if (exists([sling:vanityPath]), path(), null)", true);
         addPropertyRule(properties, "pathAlias", null, "if (exists([sling:alias]), path(), null)", true);
 
         session.save();
