@@ -205,7 +205,7 @@ public class AliasStaleIndexOakTest {
         } else if (indexVersion == 4) {
             repository.createSlingResourceResolverIndex4();
         } else {
-            fail("WTF");
+            fail("WTF?");
         }
         repository.createSlingResourceResolverIndex3();
 
@@ -220,6 +220,13 @@ public class AliasStaleIndexOakTest {
 
         repository.getSession().save();
         repository.runAsyncIndexing();
+
+        String expectedIndexName = "slingResourceResolver-" + indexVersion;
+        String plan = repository.explain(
+                "SELECT * from [nt:base] where [sling:alias] is not null and if(exists([sling:alias]), path(), null) > '%s'");
+        assertTrue(
+                "Plan should contain expected index name: " + expectedIndexName + ", but got: " + plan,
+                plan.contains((expectedIndexName)));
 
         for (Map.Entry<Integer, String[]> change : changes.entrySet()) {
             repository.getSession().getNode(nodePath(change.getKey())).setProperty("sling:alias", change.getValue());

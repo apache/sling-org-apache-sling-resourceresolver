@@ -176,7 +176,7 @@ public class OakTestRepository implements AutoCloseable {
         index.setProperty("excludedPaths", new String[] {"/jcr:system"});
 
         // Index definition in AEM has "false"
-        index.setProperty("reindex", true);
+        index.setProperty("reindex", false);
 
         // difference to index deployed in AEM: only "async" lane, AEM also has "nrt"; adding "nrt"
         // causes the tests in AliasStaleIndexOakTest to pass when they are supposed to fail. It is
@@ -216,7 +216,7 @@ public class OakTestRepository implements AutoCloseable {
         index.setProperty("excludedPaths", new String[] {"/jcr:system"});
 
         // Index definition in AEM has "false"
-        index.setProperty("reindex", true);
+        index.setProperty("reindex", false);
 
         // difference to index deployed in AEM: only "async" lane, AEM also has "nrt"; adding "nrt"
         // causes the tests in AliasStaleIndexOakTest to pass when they are supposed to fail. It is
