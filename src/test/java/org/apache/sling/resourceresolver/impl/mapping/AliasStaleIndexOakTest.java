@@ -137,13 +137,20 @@ public class AliasStaleIndexOakTest {
 
     @Test
     public void aliasesAreLoadedWhenAnAliasWasChangedAfterIndexing4() throws Exception {
-        Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {"zzz-changed"});
+        String prev = System.getProperty(AliasHandler.PAGING_BEHAVIOUR_PROPNAME);
+        System.setProperty(AliasHandler.PAGING_BEHAVIOUR_PROPNAME, QueryBuildHelper.PagingBehavior.PAGED_PATH.name());
 
-        createIndexedAliasesAndChange(false, 4, changes);
-        startResourceResolver();
+        try {
+            Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {"zzz-changed"});
 
-        assertAliasInitializationCompleted();
-        assertAllAliasesResolve(false, changes);
+            createIndexedAliasesAndChange(false, 4, changes);
+            startResourceResolver();
+
+            assertAliasInitializationCompleted();
+            assertAllAliasesResolve(false, changes);
+        } finally {
+            System.setProperty(AliasHandler.PAGING_BEHAVIOUR_PROPNAME, prev);
+        }
     }
 
     /**
