@@ -92,13 +92,43 @@ public class PagedQueryIterator implements Iterator<Resource> {
         page += 1;
     }
 
-    private static String getDiagInformationWhenNotString(ValueMap valueMap, String propertyName) {
-        Object value = valueMap.get(propertyName);
-        if (value == null || value instanceof String[] || value instanceof String) {
-            // all good
-            return "";
+    private String getDiagInformationWhenNotString(Resource resource) {
+        if (pagingBehavior == QueryBuildHelper.PagingBehavior.PAGED_PATH) {
+            return ""; // (no check needed)
         } else {
-            return " (type: '" + value.getClass() + "')";
+            Object value = resource.getValueMap().get(propertyName);
+            if (value == null || value instanceof String[] || value instanceof String) {
+                // all good
+                return "";
+            } else {
+                return " (type: '" + value.getClass() + "')";
+            }
+        }
+    }
+
+    // check for results where values or keys change in an unexpected way
+    private void sanityChecksOnResult(Resource resource, String value) {
+        if (value.compareTo(lastKey) < 0) {
+            log.warn(
+                    "unexpected query result at index {} in page {}, property name '{}', got '{}', despite querying for > '{}'"
+                            + " (the async index may not yet reflect the current property value)",
+                    indexInPage,
+                    (page - 1),
+                    propertyName,
+                    value,
+                    getDiagInformationWhenNotString(resource),
+                    lastKey);
+        }
+        if (lastValue != null && value.compareTo(lastValue) < 0) {
+            log.warn(
+                    "unexpected query result at index {} in page {}, property name '{}', got '{}', last value was '{}'"
+                            + " (the async index may not yet reflect the current property value)",
+                    indexInPage,
+                    (page - 1),
+                    propertyName,
+                    value,
+                    getDiagInformationWhenNotString(resource),
+                    lastValue);
         }
     }
 
@@ -107,33 +137,21 @@ public class PagedQueryIterator implements Iterator<Resource> {
         count += 1;
         indexInPage += 1;
 
-        final ValueMap valueMap = resource.getValueMap();
-        final String[] values = valueMap.get(propertyName, defaultValue);
+        String value = null;
 
-        if (values.length > 0) {
-            String value = values[0];
-            if (value.compareTo(lastKey) < 0) {
-                log.warn(
-                        "unexpected query result at index {} in page {}, property name '{}', got '{}'{}, despite querying for > '{}'"
-                                + " (the async index may not yet reflect the current property value)",
-                        indexInPage,
-                        (page - 1),
-                        propertyName,
-                        value,
-                        getDiagInformationWhenNotString(valueMap, propertyName),
-                        lastKey);
+        if (pagingBehavior == QueryBuildHelper.PagingBehavior.PAGED_PATH) {
+            value = resource.getPath();
+        } else {
+            // first value of multivalued property
+            ValueMap valueMap = resource.getValueMap();
+            String[] values = valueMap.get(propertyName, defaultValue);
+            if (values.length > 0) {
+                value = values[0];
             }
-            if (lastValue != null && value.compareTo(lastValue) < 0) {
-                log.warn(
-                        "unexpected query result at index {} in page {}, property name '{}', got '{}'{}, last value was '{}'"
-                                + " (the async index may not yet reflect the current property value)",
-                        indexInPage,
-                        (page - 1),
-                        propertyName,
-                        value,
-                        getDiagInformationWhenNotString(valueMap, propertyName),
-                        lastValue);
-            }
+        }
+
+        if (value != null) {
+            sanityChecksOnResult(resource, value);
 
             // keep information about large key counts
             if (value.equals(lastValue)) {
@@ -153,7 +171,15 @@ public class PagedQueryIterator implements Iterator<Resource> {
                 nextPage();
                 return getNext();
             }
+
             lastValue = value;
+        } else {
+            // Oops? No value returned?
+            log.warn(
+                    "Query result does not contain expected value on '{}' for ('{}'/{})",
+                    resource.getPath(),
+                    propertyName,
+                    pagingBehavior);
         }
 
         return resource;
