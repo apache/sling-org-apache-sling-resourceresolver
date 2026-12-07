@@ -207,7 +207,6 @@ public class AliasStaleIndexOakTest {
         } else {
             fail("WTF?");
         }
-        repository.createSlingResourceResolverIndex3();
 
         Node root = repository
                 .getSession()
