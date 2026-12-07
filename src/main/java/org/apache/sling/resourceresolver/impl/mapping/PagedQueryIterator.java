@@ -39,6 +39,7 @@ public class PagedQueryIterator implements Iterator<Resource> {
 
     private final String subject;
     private final String propertyName;
+    private final QueryBuildHelper.PagingBehavior pagingBehavior;
     private final ResourceResolver resolver;
     private final String query;
     private final int pageSize;
@@ -64,9 +65,15 @@ public class PagedQueryIterator implements Iterator<Resource> {
      * @param pageSize page size (start a new query after page size is exceeded)
      */
     public PagedQueryIterator(
-            String subject, String propertyName, ResourceResolver resolver, String query, int pageSize) {
+            String subject,
+            String propertyName,
+            QueryBuildHelper.PagingBehavior pagingBehavior,
+            ResourceResolver resolver,
+            String query,
+            int pageSize) {
         this.subject = subject;
         this.propertyName = propertyName;
+        this.pagingBehavior = pagingBehavior;
         this.resolver = resolver;
         this.query = query;
         this.pageSize = pageSize;

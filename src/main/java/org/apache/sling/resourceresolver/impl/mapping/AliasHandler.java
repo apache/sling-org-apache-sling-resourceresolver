@@ -233,7 +233,8 @@ class AliasHandler {
                             : " AND if(exists([sling:alias]), path(), null) > '%s' ORDER BY if(exists([sling:alias]), path(), null)";
 
                     String queryStringWithSort = baseQueryString + conditionAndSort;
-                    it = new PagedQueryIterator("alias", "sling:alias", resolver, queryStringWithSort, 2000);
+                    it = new PagedQueryIterator(
+                            "alias", "sling:alias", PAGING_BEHAVIOUR, resolver, queryStringWithSort, 2000);
                 } catch (QuerySyntaxException ex) {
                     log.debug("sort with first() not supported, falling back to base query", ex);
                     it = queryUnpaged(baseQueryString, resolver);
