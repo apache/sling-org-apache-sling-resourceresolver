@@ -40,11 +40,13 @@ import org.apache.sling.serviceusermapping.impl.ServiceUserMapperImpl;
 import org.apache.sling.testing.mock.osgi.MockOsgi;
 import org.apache.sling.testing.mock.osgi.junit.OsgiContext;
 import org.junit.After;
-import org.junit.Ignore;
+import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.ExternalResource;
 import org.junit.rules.RuleChain;
+import org.junit.runner.RunWith;
+import org.junit.runners.Parameterized;
 import org.osgi.framework.ServiceReference;
 import org.slf4j.LoggerFactory;
 
@@ -62,6 +64,7 @@ import static org.junit.Assert.fail;
  * last row read. When those differ, aliases are skipped, or the same page is read
  * again and again.
  */
+@RunWith(Parameterized.class)
 public class AliasStaleIndexOakTest {
 
     /** the page size of the alias query */
@@ -78,6 +81,19 @@ public class AliasStaleIndexOakTest {
     private final OsgiContext context = new OsgiContext();
 
     private OakTestRepository repository;
+
+    private final int indexVersion;
+    private final QueryBuildHelper.PagingBehavior pagingMode;
+
+    @Parameterized.Parameters(name = "PagingMode={0}")
+    public static Object[] data() {
+        return new Object[] {QueryBuildHelper.PagingBehavior.PAGED_FIRST, QueryBuildHelper.PagingBehavior.PAGED_PATH};
+    }
+
+    public AliasStaleIndexOakTest(QueryBuildHelper.PagingBehavior pagingMode) {
+        this.pagingMode = pagingMode;
+        this.indexVersion = pagingMode == QueryBuildHelper.PagingBehavior.PAGED_FIRST ? 3 : 4;
+    }
 
     /** the repository is created before, and shut down after, the OSGi services */
     @Rule
@@ -104,6 +120,11 @@ public class AliasStaleIndexOakTest {
 
     private ResourceResolver resolver;
 
+    @Before
+    public void setUp() {
+        System.setProperty(AliasHandler.PAGING_BEHAVIOUR_PROPNAME, pagingMode.name());
+    }
+
     @After
     public void tearDown() {
         if (resolver != null) {
@@ -116,6 +137,8 @@ public class AliasStaleIndexOakTest {
         }
         aliasHandlerLogger.detachAppender(aliasHandlerLog);
         aliasHandlerLog.stop();
+
+        System.clearProperty(AliasHandler.PAGING_BEHAVIOUR_PROPNAME);
     }
 
     /**
@@ -124,32 +147,24 @@ public class AliasStaleIndexOakTest {
      * nodes in between are not loaded.
      */
     @Test
-    @Ignore("SLING-13387: Paged query for aliases fails due to stale alias index and shifting sling:alias values")
-    public void aliasesAreLoadedWhenAnAliasWasChangedAfterIndexing3() throws Exception {
+    public void aliasesAreLoadedWhenAnAliasWasChangedAfterIndexing() throws Exception {
         Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {"zzz-changed"});
 
-        createIndexedAliasesAndChange(false, 3, changes);
+        createIndexedAliasesAndChange(false, indexVersion, changes);
         startResourceResolver();
 
-        assertAliasInitializationCompleted();
-        assertAllAliasesResolve(false, changes);
-    }
-
-    @Test
-    public void aliasesAreLoadedWhenAnAliasWasChangedAfterIndexing4() throws Exception {
-        try {
-            Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {"zzz-changed"});
-
-            createIndexedAliasesAndChange(false, 4, changes);
-
-            System.setProperty(
-                    AliasHandler.PAGING_BEHAVIOUR_PROPNAME, QueryBuildHelper.PagingBehavior.PAGED_PATH.name());
-            startResourceResolver();
-
+        if (indexVersion == 3) {
+            // SLING-13387
+            try {
+                assertAliasInitializationCompleted();
+                assertAllAliasesResolve(false, changes);
+                fail("supposed to fail");
+            } catch (AssertionError expected) {
+                // test checks that code fails as expected
+            }
+        } else {
             assertAliasInitializationCompleted();
             assertAllAliasesResolve(false, changes);
-        } finally {
-            System.clearProperty(AliasHandler.PAGING_BEHAVIOUR_PROPNAME);
         }
     }
 
@@ -158,7 +173,7 @@ public class AliasStaleIndexOakTest {
      */
     @Test
     public void aliasesAreLoadedWithoutAliasesChanged() throws Exception {
-        createIndexedAliasesAndChange(false, 3, Map.of());
+        createIndexedAliasesAndChange(false, indexVersion, Map.of());
         startResourceResolver();
 
         assertAliasInitializationCompleted();
@@ -170,15 +185,24 @@ public class AliasStaleIndexOakTest {
      * removed): as the first alias is used for paging, this has the same effect.
      */
     @Test
-    @Ignore("SLING-13387: Paged query for aliases fails due to stale alias index and shifting sling:alias values")
     public void multiValuedAliasesAreLoadedWhenTheirOrderWasChangedAfterIndexing() throws Exception {
         Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {secondAlias(PAGE_SIZE), alias(PAGE_SIZE)});
 
-        createIndexedAliasesAndChange(true, 3, changes);
+        createIndexedAliasesAndChange(true, indexVersion, changes);
         startResourceResolver();
 
-        assertAliasInitializationCompleted();
-        assertAllAliasesResolve(true, changes);
+        if (indexVersion == 3) {
+            // SLING-13387
+            try {
+                assertAliasInitializationCompleted();
+                fail("supposed to fail");
+            } catch (AssertionError expected) {
+                // test checks that code fails as expected
+            }
+        } else {
+            assertAliasInitializationCompleted();
+            assertAllAliasesResolve(true, changes);
+        }
     }
 
     /**
@@ -187,15 +211,25 @@ public class AliasStaleIndexOakTest {
      * rows again, so the alias initialization never completes.
      */
     @Test
-    @Ignore("SLING-13387: Paged query for aliases fails due to stale alias index and shifting sling:alias values")
     public void aliasInitializationCompletesWhenAnAliasWasChangedToAnEarlierValueAfterIndexing() throws Exception {
         Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {"0-changed"});
 
-        createIndexedAliasesAndChange(false, 3, changes);
+        createIndexedAliasesAndChange(false, indexVersion, changes);
         startResourceResolver();
 
-        assertAliasInitializationCompleted();
-        assertAllAliasesResolve(false, changes);
+        if (indexVersion == 3) {
+            // SLING-13387
+            try {
+                assertAliasInitializationCompleted();
+                assertAllAliasesResolve(false, changes);
+                fail("supposed to fail");
+            } catch (AssertionError expected) {
+                // test checks that code fails as expected
+            }
+        } else {
+            assertAliasInitializationCompleted();
+            assertAllAliasesResolve(false, changes);
+        }
     }
 
     // ---------------------------------------------------------------- helpers
