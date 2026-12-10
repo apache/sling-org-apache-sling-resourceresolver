@@ -155,6 +155,10 @@ public class AliasStaleIndexOakTest {
         aliasHandlerLogger.detachAppender(aliasHandlerLog);
         aliasHandlerLog.stop();
 
+        if (resolver != null) {
+            resolver.close();
+        }
+
         System.clearProperty(AliasHandler.PAGING_BEHAVIOUR_PROPNAME);
     }
 
