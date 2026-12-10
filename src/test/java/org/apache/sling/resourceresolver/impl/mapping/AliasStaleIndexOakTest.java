@@ -87,14 +87,16 @@ public class AliasStaleIndexOakTest {
 
     @Parameterized.Parameters(name = "PagingMode={0}")
     public static Object[] data() {
-        return new Object[] {QueryBuildHelper.PagingBehavior.PAGED_FIRST, QueryBuildHelper.PagingBehavior.PAGED_PATH};
+        return new Object[] {
+            QueryBuildHelper.PagingBehavior.UNPAGED,
+            QueryBuildHelper.PagingBehavior.PAGED_FIRST,
+            QueryBuildHelper.PagingBehavior.PAGED_PATH
+        };
     }
 
     public AliasStaleIndexOakTest(QueryBuildHelper.PagingBehavior pagingMode) {
-        assertTrue(pagingMode == QueryBuildHelper.PagingBehavior.PAGED_FIRST
-                || pagingMode == QueryBuildHelper.PagingBehavior.PAGED_PATH);
         this.pagingMode = pagingMode;
-        this.indexVersion = pagingMode == QueryBuildHelper.PagingBehavior.PAGED_FIRST ? 3 : 4;
+        this.indexVersion = pagingMode != QueryBuildHelper.PagingBehavior.PAGED_PATH ? 3 : 4;
     }
 
     /** the repository is created before, and shut down after, the OSGi services */
@@ -223,7 +225,8 @@ public class AliasStaleIndexOakTest {
     private void createIndexedAliasesAndChange(boolean multiValued, int indexVersion, Map<Integer, String[]> changes)
             throws RepositoryException {
 
-        if (pagingMode == QueryBuildHelper.PagingBehavior.PAGED_FIRST) {
+        if (pagingMode == QueryBuildHelper.PagingBehavior.PAGED_FIRST
+                || pagingMode == QueryBuildHelper.PagingBehavior.UNPAGED) {
             repository.createSlingResourceResolverIndex3();
         } else if (pagingMode == QueryBuildHelper.PagingBehavior.PAGED_PATH) {
             repository.createSlingResourceResolverIndex4();
@@ -321,9 +324,11 @@ public class AliasStaleIndexOakTest {
 
         // test expectations
 
-        if (indexVersion == 3 && unresolved.size() > 999) {
+        if (pagingMode == QueryBuildHelper.PagingBehavior.UNPAGED && unresolved.size() == 0) {
+            // when not using paging, everything should be fine
+        } else if (pagingMode == QueryBuildHelper.PagingBehavior.PAGED_FIRST && unresolved.size() > 999) {
             // SLING-13387: we expect > 999 unresolved aliases; just confirming the issue; this is expected
-        } else if (indexVersion == 4 && unresolved.size() <= 2) {
+        } else if (pagingMode == QueryBuildHelper.PagingBehavior.PAGED_PATH && unresolved.size() <= 2) {
             // new issue: even with path based paging, we are missing a very small number of aliases; this is expected
             // TODO: decice whether wen can we live with this behavior
         } else {
