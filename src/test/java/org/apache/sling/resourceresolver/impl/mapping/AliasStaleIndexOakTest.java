@@ -55,14 +55,27 @@ import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
 /**
- * Alias cache initialization with an asynchronous index that does not yet reflect
- * the latest alias changes (which is the normal state of an async index).
+ * Verifies alias cache initialization against an Oak repository whose asynchronous
+ * index does not yet reflect recent {@code sling:alias} changes (the normal
+ * state of an async index).
  * <p>
- * The aliases are read with a query that is sorted, and paged, by the first alias
- * of a node, {@code FIRST([sling:alias])}. The index sorts by the indexed (old)
- * aliases, while the start of the next page is taken from the current alias of the
- * last row read. When those differ, aliases are skipped, or the same page is read
- * again and again.
+ * The test runs across {@link QueryBuildHelper.PagingBehavior} modes using
+ * {@code slingResourceResolver-3} for {@code UNPAGED} and {@code PAGED_FIRST},
+ * and {@code slingResourceResolver-4} for {@code PAGED_PATH}:
+ * <ul>
+ *   <li>{@code PAGED_FIRST}: sorts and pages by the first alias
+ *       ({@code FIRST([sling:alias])}). Because the index orders by stale alias
+ *       values while paging resumes from the current alias of the last read row,
+ *       stale or reordered aliases can be skipped or cause repeated page reads
+ *       that prevent initialization from completing. Tests for this mode are
+ *       written to pass while confirming the existing {@code SLING-13387}
+ *       behavior.</li>
+ *   <li>{@code PAGED_PATH}: pages by node path instead of alias order, avoiding
+ *       infinite page loops when an alias changes to an earlier value, though a
+ *       small number of stale entries may still remain unresolved.</li>
+ *   <li>{@code UNPAGED}: reads without paging so all aliases load and resolve as
+ *       expected.</li>
+ * </ul>
  */
 @RunWith(Parameterized.class)
 public class AliasStaleIndexOakTest {
