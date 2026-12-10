@@ -342,12 +342,11 @@ public class AliasStaleIndexOakTest {
         // test expectations
 
         if (pagingMode == QueryBuildHelper.PagingBehavior.UNPAGED && unresolved.size() == 0) {
-            // when not using paging, everything should be fine
+            // when not using paging, everything is fine
         } else if (pagingMode == QueryBuildHelper.PagingBehavior.PAGED_FIRST && unresolved.size() > 999) {
             // SLING-13387: we expect > 999 unresolved aliases; just confirming the issue; this is expected
-        } else if (pagingMode == QueryBuildHelper.PagingBehavior.PAGED_PATH && unresolved.size() <= 2) {
-            // new issue: even with path based paging, we are missing a very small number of aliases; this is expected
-            // TODO: decice whether wen can we live with this behavior
+        } else if (pagingMode == QueryBuildHelper.PagingBehavior.PAGED_PATH && unresolved.size() == 0) {
+            // new mode (paged by path) -> everything is fine
         } else {
             assertTrue(
                     unresolved.size() + " aliases not loaded, starting with "

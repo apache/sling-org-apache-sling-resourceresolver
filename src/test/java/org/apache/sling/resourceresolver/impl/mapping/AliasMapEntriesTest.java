@@ -1365,7 +1365,7 @@ public class AliasMapEntriesTest extends AbstractMappingMapEntriesTest {
     private static String PATH_COND = "if(exists([sling:alias]), path(), null)";
 
     private static final String AQ_PAGED_START4 = SELECT
-            + " WHERE NOT isdescendantnode('/jcr:system') AND [sling:alias] IS NOT NULL AND " + PATH_COND + " > '";
+            + " WHERE NOT isdescendantnode('/jcr:system') AND [sling:alias] IS NOT NULL AND " + PATH_COND + " >= '";
     private static final String AQ_PAGED_END4 = "' ORDER BY " + PATH_COND;
 
     private static final Pattern AQ_PAGED_PATTERN3 =

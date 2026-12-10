@@ -230,7 +230,7 @@ class AliasHandler {
                 try {
                     String conditionAndSort = PAGING_BEHAVIOUR == PagingBehavior.PAGED_FIRST
                             ? " AND FIRST([sling:alias]) >= '%s' ORDER BY FIRST([sling:alias])"
-                            : " AND if(exists([sling:alias]), path(), null) > '%s' ORDER BY if(exists([sling:alias]), path(), null)";
+                            : " AND if(exists([sling:alias]), path(), null) >= '%s' ORDER BY if(exists([sling:alias]), path(), null)";
 
                     String queryStringWithSort = baseQueryString + conditionAndSort;
                     it = new PagedQueryIterator(
