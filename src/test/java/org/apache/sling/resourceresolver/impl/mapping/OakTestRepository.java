@@ -176,7 +176,7 @@ public class OakTestRepository implements AutoCloseable {
         index.setProperty("excludedPaths", new String[] {"/jcr:system"});
 
         // Index definition in AEM has "false"
-        index.setProperty("reindex", true);
+        index.setProperty("reindex", false);
 
         // difference to index deployed in AEM: only "async" lane, AEM also has "nrt"; adding "nrt"
         // causes the tests in AliasStaleIndexOakTest to pass when they are supposed to fail. It is
@@ -198,6 +198,51 @@ public class OakTestRepository implements AutoCloseable {
         addPropertyRule(properties, "firstVanityPath", null, "first([sling:vanityPath])", true);
         addPropertyRule(properties, "alias", "sling:alias", null, false);
         addPropertyRule(properties, "firstAlias", null, "first([sling:alias])", true);
+
+        session.save();
+    }
+
+    void createSlingResourceResolverIndex4() throws RepositoryException {
+        String indexName = "slingResourceResolver-4";
+        Node oakIndex = session.getNode("/oak:index");
+        Node index = oakIndex.hasNode(indexName)
+                ? oakIndex.getNode(indexName)
+                : oakIndex.addNode(indexName, "oak:QueryIndexDefinition");
+
+        index.setProperty("compatVersion", 2L);
+        index.setProperty("costPerEntry", 0.95d);
+        index.setProperty("type", "lucene");
+        index.setProperty("evaluatePathRestrictions", true);
+        index.setProperty("excludedPaths", new String[] {"/jcr:system"});
+
+        // Index definition in AEM has "false"
+        index.setProperty("reindex", false);
+
+        // difference to index deployed in AEM: only "async" lane, AEM also has "nrt"; adding "nrt"
+        // causes the tests in AliasStaleIndexOakTest to pass when they are supposed to fail. It is
+        // not set here because it makes it easier to reproduce the problem
+        index.setProperty("async", new String[] {ASYNC_LANE /*, "nrt" */});
+
+        // tags property actually not used because selectionPolicy is not set.
+        // probably leftover from when the exact shape of the index was discussed.
+        index.setProperty("tags", new String[] {"slingResourceResolver"});
+
+        if (index.hasNode("indexRules")) {
+            index.getNode("indexRules").remove();
+        }
+        Node properties = index.addNode("indexRules", "nt:unstructured")
+                .addNode("nt:base")
+                .addNode("properties");
+
+        addPropertyRule(properties, "vanityPath", "sling:vanityPath", null, false);
+        addPropertyRule(properties, "firstVanityPath", null, "first([sling:vanityPath])", true);
+        addPropertyRule(properties, "alias", "sling:alias", null, false);
+        addPropertyRule(properties, "firstAlias", null, "first([sling:alias])", true);
+
+        // new in slingResourceResolver-4
+
+        addPropertyRule(properties, "pathVanityPath", null, "if (exists([sling:vanityPath]), path(), null)", true);
+        addPropertyRule(properties, "pathAlias", null, "if (exists([sling:alias]), path(), null)", true);
 
         session.save();
     }

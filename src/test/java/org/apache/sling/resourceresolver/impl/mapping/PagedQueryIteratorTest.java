@@ -39,6 +39,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.mockito.MockitoAnnotations;
 
+import static org.apache.sling.resourceresolver.impl.mapping.QueryBuildHelper.PagingBehavior;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -67,7 +68,8 @@ public class PagedQueryIteratorTest extends AbstractMappingMapEntriesTest {
     @Test
     public void testEmptyQuery() {
         when(resourceResolver.findResources("empty", "JCR-SQL2")).thenReturn(Collections.emptyIterator());
-        Iterator<Resource> it = new PagedQueryIterator("alias", PROPNAME, resourceResolver, "empty", 2000);
+        Iterator<Resource> it =
+                new PagedQueryIterator("alias", PROPNAME, PagingBehavior.PAGED_FIRST, resourceResolver, "empty", 2000);
         assertFalse(it.hasNext());
     }
 
@@ -75,7 +77,7 @@ public class PagedQueryIteratorTest extends AbstractMappingMapEntriesTest {
     public void testMalformedQuery() {
         when(resourceResolver.findResources(eq("malformed"), eq("JCR-SQL2")))
                 .thenThrow(new QuerySyntaxException("x", "y", "z"));
-        new PagedQueryIterator("alias", PROPNAME, resourceResolver, "malformed", 2000);
+        new PagedQueryIterator("alias", PROPNAME, PagingBehavior.PAGED_FIRST, resourceResolver, "malformed", 2000);
     }
 
     @Test
@@ -83,7 +85,8 @@ public class PagedQueryIteratorTest extends AbstractMappingMapEntriesTest {
         String[] expected = new String[] {"a", "b", "c"};
         Collection<Resource> expectedResources = toResourceList(expected);
         when(resourceResolver.findResources(eq("simple"), eq("JCR-SQL2"))).thenReturn(expectedResources.iterator());
-        PagedQueryIterator it = new PagedQueryIterator("alias", PROPNAME, resourceResolver, "simple", 2000);
+        PagedQueryIterator it =
+                new PagedQueryIterator("alias", PROPNAME, PagingBehavior.PAGED_FIRST, resourceResolver, "simple", 2000);
         for (String key : expected) {
             assertEquals(key, getFirstValueOf(it.next(), PROPNAME));
         }
@@ -101,8 +104,8 @@ public class PagedQueryIteratorTest extends AbstractMappingMapEntriesTest {
         try (TestLogger logger = TestLogger.create(PagedQueryIterator.class)
                 .contains("unexpected")
                 .start()) {
-            PagedQueryIterator it =
-                    new PagedQueryIterator("alias", PROPNAME, resourceResolver, "testSimpleWrongOrder", 2000);
+            PagedQueryIterator it = new PagedQueryIterator(
+                    "alias", PROPNAME, PagingBehavior.PAGED_FIRST, resourceResolver, "testSimpleWrongOrder", 2000);
             checkResult(it, expected);
 
             // implementation detail: assumes format of log message
@@ -135,8 +138,8 @@ public class PagedQueryIteratorTest extends AbstractMappingMapEntriesTest {
 
             when(resourceResolver.findResources(eq("testSimpleWrongType"), eq("JCR-SQL2")))
                     .thenReturn(expectedResources.iterator());
-            PagedQueryIterator it =
-                    new PagedQueryIterator("alias", PROPNAME, resourceResolver, "testSimpleWrongType", 2000);
+            PagedQueryIterator it = new PagedQueryIterator(
+                    "alias", PROPNAME, PagingBehavior.PAGED_FIRST, resourceResolver, "testSimpleWrongType", 2000);
 
             String[] expWithOneMore = Arrays.copyOf(expected, expected.length + 1);
             // implementation detail: this assumes the way Sling converts Dates to Strings
@@ -159,8 +162,8 @@ public class PagedQueryIteratorTest extends AbstractMappingMapEntriesTest {
         Collection<Resource> expectedResources = toResourceList(expected);
         when(resourceResolver.findResources("testSimpleWrongResultAfterKey", "JCR-SQL2"))
                 .thenReturn(expectedResources.iterator());
-        PagedQueryIterator it =
-                new PagedQueryIterator("alias", PROPNAME, resourceResolver, "testSimpleWrongResultAfterKey", 1);
+        PagedQueryIterator it = new PagedQueryIterator(
+                "alias", PROPNAME, PagingBehavior.PAGED_FIRST, resourceResolver, "testSimpleWrongResultAfterKey", 1);
         int count = 0;
         while (it.hasNext()) {
             it.next();
@@ -179,7 +182,8 @@ public class PagedQueryIteratorTest extends AbstractMappingMapEntriesTest {
         when(resourceResolver.findResources("boundary ''", "JCR-SQL2")).thenReturn(page1.iterator());
         when(resourceResolver.findResources("boundary 'c'", "JCR-SQL2")).thenReturn(page2.iterator());
 
-        PagedQueryIterator it = new PagedQueryIterator("alias", PROPNAME, resourceResolver, "boundary '%s'", 1);
+        PagedQueryIterator it = new PagedQueryIterator(
+                "alias", PROPNAME, PagingBehavior.PAGED_FIRST, resourceResolver, "boundary '%s'", 1);
         int count = 0;
         while (it.hasNext()) {
             it.next();
@@ -199,7 +203,8 @@ public class PagedQueryIteratorTest extends AbstractMappingMapEntriesTest {
         Collection<Resource> resources = toResourceList(staleOrder);
         when(resourceResolver.findResources("staleIndex", "JCR-SQL2")).thenReturn(resources.iterator());
 
-        PagedQueryIterator it = new PagedQueryIterator("alias", PROPNAME, resourceResolver, "staleIndex", 2000);
+        PagedQueryIterator it = new PagedQueryIterator(
+                "alias", PROPNAME, PagingBehavior.PAGED_FIRST, resourceResolver, "staleIndex", 2000);
         int count = 0;
         while (it.hasNext()) {
             it.next();
@@ -215,8 +220,8 @@ public class PagedQueryIteratorTest extends AbstractMappingMapEntriesTest {
         Collection<Resource> expectedFilteredResources = filter("", expectedResources);
         when(resourceResolver.findResources("testPagedWithEmpty ''", "JCR-SQL2"))
                 .thenReturn(expectedFilteredResources.iterator());
-        PagedQueryIterator it =
-                new PagedQueryIterator("alias", PROPNAME, resourceResolver, "testPagedWithEmpty '%s'", 2000);
+        PagedQueryIterator it = new PagedQueryIterator(
+                "alias", PROPNAME, PagingBehavior.PAGED_FIRST, resourceResolver, "testPagedWithEmpty '%s'", 2000);
         checkResult(it, expected);
         assertEquals("", it.getWarning());
     }
@@ -231,8 +236,8 @@ public class PagedQueryIteratorTest extends AbstractMappingMapEntriesTest {
         Collection<Resource> expectedFilteredResources = filter("", expectedResources);
         when(resourceResolver.findResources("testPagedLargePage ''", "JCR-SQL2"))
                 .thenReturn(expectedFilteredResources.iterator());
-        PagedQueryIterator it =
-                new PagedQueryIterator("alias", PROPNAME, resourceResolver, "testPagedLargePage '%s'", pageSize);
+        PagedQueryIterator it = new PagedQueryIterator(
+                "alias", PROPNAME, PagingBehavior.PAGED_FIRST, resourceResolver, "testPagedLargePage '%s'", pageSize);
         checkResult(it, expected);
         assertEquals(
                 "Largest number of alias entries with the same 'first' selector exceeds expectation of " + pageSize * 10
@@ -260,7 +265,12 @@ public class PagedQueryIteratorTest extends AbstractMappingMapEntriesTest {
         when(resourceResolver.findResources(eq("testPagedResourcesOnPageBoundaryLost 'd'"), eq("JCR-SQL2")))
                 .thenReturn(expectedFilteredResourcesD.iterator());
         Iterator<Resource> it = new PagedQueryIterator(
-                "alias", PROPNAME, resourceResolver, "testPagedResourcesOnPageBoundaryLost '%s'", 5);
+                "alias",
+                PROPNAME,
+                PagingBehavior.PAGED_FIRST,
+                resourceResolver,
+                "testPagedResourcesOnPageBoundaryLost '%s'",
+                5);
 
         checkResult(it, expected);
     }

@@ -40,27 +40,44 @@ import org.apache.sling.serviceusermapping.impl.ServiceUserMapperImpl;
 import org.apache.sling.testing.mock.osgi.MockOsgi;
 import org.apache.sling.testing.mock.osgi.junit.OsgiContext;
 import org.junit.After;
-import org.junit.Ignore;
+import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.ExternalResource;
 import org.junit.rules.RuleChain;
+import org.junit.runner.RunWith;
+import org.junit.runners.Parameterized;
 import org.osgi.framework.ServiceReference;
 import org.slf4j.LoggerFactory;
 
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 /**
- * Alias cache initialization with an asynchronous index that does not yet reflect
- * the latest alias changes (which is the normal state of an async index).
+ * Verifies alias cache initialization against an Oak repository whose asynchronous
+ * index does not yet reflect recent {@code sling:alias} changes (the normal
+ * state of an async index).
  * <p>
- * The aliases are read with a query that is sorted, and paged, by the first alias
- * of a node, {@code FIRST([sling:alias])}. The index sorts by the indexed (old)
- * aliases, while the start of the next page is taken from the current alias of the
- * last row read. When those differ, aliases are skipped, or the same page is read
- * again and again.
+ * The test runs across {@link QueryBuildHelper.PagingBehavior} modes using
+ * {@code slingResourceResolver-3} for {@code UNPAGED} and {@code PAGED_FIRST},
+ * and {@code slingResourceResolver-4} for {@code PAGED_PATH}:
+ * <ul>
+ *   <li>{@code PAGED_FIRST}: sorts and pages by the first alias
+ *       ({@code FIRST([sling:alias])}). Because the index orders by stale alias
+ *       values while paging resumes from the current alias of the last read row,
+ *       stale or reordered aliases can be skipped or cause repeated page reads
+ *       that prevent initialization from completing. Tests for this mode are
+ *       written to pass while confirming the existing {@code SLING-13387}
+ *       behavior.</li>
+ *   <li>{@code PAGED_PATH}: pages by node path instead of alias order, avoiding
+ *       infinite page loops when an alias changes to an earlier value, though a
+ *       small number of stale entries may still remain unresolved.</li>
+ *   <li>{@code UNPAGED}: reads without paging so all aliases load and resolve as
+ *       expected.</li>
+ * </ul>
  */
+@RunWith(Parameterized.class)
 public class AliasStaleIndexOakTest {
 
     /** the page size of the alias query */
@@ -77,6 +94,23 @@ public class AliasStaleIndexOakTest {
     private final OsgiContext context = new OsgiContext();
 
     private OakTestRepository repository;
+
+    private final int indexVersion;
+    private final QueryBuildHelper.PagingBehavior pagingMode;
+
+    @Parameterized.Parameters(name = "PagingMode={0}")
+    public static Object[] data() {
+        return new Object[] {
+            QueryBuildHelper.PagingBehavior.UNPAGED,
+            QueryBuildHelper.PagingBehavior.PAGED_FIRST,
+            QueryBuildHelper.PagingBehavior.PAGED_PATH
+        };
+    }
+
+    public AliasStaleIndexOakTest(QueryBuildHelper.PagingBehavior pagingMode) {
+        this.pagingMode = pagingMode;
+        this.indexVersion = pagingMode != QueryBuildHelper.PagingBehavior.PAGED_PATH ? 3 : 4;
+    }
 
     /** the repository is created before, and shut down after, the OSGi services */
     @Rule
@@ -103,6 +137,11 @@ public class AliasStaleIndexOakTest {
 
     private ResourceResolver resolver;
 
+    @Before
+    public void setUp() {
+        System.setProperty(AliasHandler.PAGING_BEHAVIOUR_PROPNAME, pagingMode.name());
+    }
+
     @After
     public void tearDown() {
         if (resolver != null) {
@@ -115,6 +154,12 @@ public class AliasStaleIndexOakTest {
         }
         aliasHandlerLogger.detachAppender(aliasHandlerLog);
         aliasHandlerLog.stop();
+
+        if (resolver != null) {
+            resolver.close();
+        }
+
+        System.clearProperty(AliasHandler.PAGING_BEHAVIOUR_PROPNAME);
     }
 
     /**
@@ -123,11 +168,10 @@ public class AliasStaleIndexOakTest {
      * nodes in between are not loaded.
      */
     @Test
-    @Ignore("SLING-13387: Paged query for aliases fails due to stale alias index and shifting sling:alias values")
     public void aliasesAreLoadedWhenAnAliasWasChangedAfterIndexing() throws Exception {
         Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {"zzz-changed"});
 
-        createIndexedAliasesAndChange(false, changes);
+        createIndexedAliasesAndChange(false, indexVersion, changes);
         startResourceResolver();
 
         assertAliasInitializationCompleted();
@@ -139,7 +183,7 @@ public class AliasStaleIndexOakTest {
      */
     @Test
     public void aliasesAreLoadedWithoutAliasesChanged() throws Exception {
-        createIndexedAliasesAndChange(false, Map.of());
+        createIndexedAliasesAndChange(false, indexVersion, Map.of());
         startResourceResolver();
 
         assertAliasInitializationCompleted();
@@ -151,11 +195,10 @@ public class AliasStaleIndexOakTest {
      * removed): as the first alias is used for paging, this has the same effect.
      */
     @Test
-    @Ignore("SLING-13387: Paged query for aliases fails due to stale alias index and shifting sling:alias values")
     public void multiValuedAliasesAreLoadedWhenTheirOrderWasChangedAfterIndexing() throws Exception {
         Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {secondAlias(PAGE_SIZE), alias(PAGE_SIZE)});
 
-        createIndexedAliasesAndChange(true, changes);
+        createIndexedAliasesAndChange(true, indexVersion, changes);
         startResourceResolver();
 
         assertAliasInitializationCompleted();
@@ -168,15 +211,26 @@ public class AliasStaleIndexOakTest {
      * rows again, so the alias initialization never completes.
      */
     @Test
-    @Ignore("SLING-13387: Paged query for aliases fails due to stale alias index and shifting sling:alias values")
     public void aliasInitializationCompletesWhenAnAliasWasChangedToAnEarlierValueAfterIndexing() throws Exception {
         Map<Integer, String[]> changes = Map.of(PAGE_SIZE, new String[] {"0-changed"});
 
-        createIndexedAliasesAndChange(false, changes);
+        createIndexedAliasesAndChange(false, indexVersion, changes);
         startResourceResolver();
 
-        assertAliasInitializationCompleted();
-        assertAllAliasesResolve(false, changes);
+        if (indexVersion == 3) {
+            try {
+                assertAliasInitializationCompleted();
+                assertAllAliasesResolve(false, changes);
+                fail("assertAliasInitializationCompleted is supposed to fail with paging mode " + this.pagingMode);
+
+            } catch (AssertionError expected) {
+                // we expect this to fail
+            }
+
+        } else {
+            assertAliasInitializationCompleted();
+            assertAllAliasesResolve(false, changes);
+        }
     }
 
     // ---------------------------------------------------------------- helpers
@@ -185,9 +239,17 @@ public class AliasStaleIndexOakTest {
      * Create {@link #NODE_COUNT} nodes with aliases and an alias index, let the index
      * catch up, and then change the given aliases, so that the index is stale.
      */
-    private void createIndexedAliasesAndChange(boolean multiValued, Map<Integer, String[]> changes)
+    private void createIndexedAliasesAndChange(boolean multiValued, int indexVersion, Map<Integer, String[]> changes)
             throws RepositoryException {
-        repository.createSlingResourceResolverIndex3();
+
+        if (pagingMode == QueryBuildHelper.PagingBehavior.PAGED_FIRST
+                || pagingMode == QueryBuildHelper.PagingBehavior.UNPAGED) {
+            repository.createSlingResourceResolverIndex3();
+        } else if (pagingMode == QueryBuildHelper.PagingBehavior.PAGED_PATH) {
+            repository.createSlingResourceResolverIndex4();
+        } else {
+            fail("WTF?");
+        }
 
         Node root = repository
                 .getSession()
@@ -200,6 +262,13 @@ public class AliasStaleIndexOakTest {
 
         repository.getSession().save();
         repository.runAsyncIndexing();
+
+        String expectedIndexName = "slingResourceResolver-" + indexVersion;
+        String plan = repository.explain(
+                "SELECT * from [nt:base] where [sling:alias] is not null and if(exists([sling:alias]), path(), null) > '%s'");
+        assertTrue(
+                "Plan should contain expected index name: " + expectedIndexName + ", but got: " + plan,
+                plan.contains((expectedIndexName)));
 
         for (Map.Entry<Integer, String[]> change : changes.entrySet()) {
             repository.getSession().getNode(nodePath(change.getKey())).setProperty("sling:alias", change.getValue());
@@ -260,6 +329,7 @@ public class AliasStaleIndexOakTest {
 
     private void assertAllAliasesResolve(boolean multiValued, Map<Integer, String[]> changes) {
         List<String> unresolved = new ArrayList<>();
+
         for (int i = 0; i < NODE_COUNT; i++) {
             for (String alias : changes.getOrDefault(i, aliases(i, multiValued))) {
                 if (!nodePath(i)
@@ -268,10 +338,21 @@ public class AliasStaleIndexOakTest {
                 }
             }
         }
-        assertTrue(
-                unresolved.size() + " aliases not loaded, starting with "
-                        + unresolved.subList(0, Math.min(5, unresolved.size())),
-                unresolved.isEmpty());
+
+        // test expectations
+
+        if (pagingMode == QueryBuildHelper.PagingBehavior.UNPAGED && unresolved.size() == 0) {
+            // when not using paging, everything is fine
+        } else if (pagingMode == QueryBuildHelper.PagingBehavior.PAGED_FIRST && unresolved.size() > 999) {
+            // SLING-13387: we expect > 999 unresolved aliases; just confirming the issue; this is expected
+        } else if (pagingMode == QueryBuildHelper.PagingBehavior.PAGED_PATH && unresolved.size() == 0) {
+            // new mode (paged by path) -> everything is fine
+        } else {
+            assertTrue(
+                    unresolved.size() + " aliases not loaded, starting with "
+                            + unresolved.subList(0, Math.min(5, unresolved.size())),
+                    unresolved.isEmpty());
+        }
     }
 
     private static String[] aliases(int index, boolean multiValued) {

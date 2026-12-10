@@ -19,9 +19,14 @@
 package org.apache.sling.resourceresolver.impl.mapping;
 
 import javax.jcr.Node;
+import javax.jcr.RepositoryException;
 import javax.jcr.Session;
+import javax.jcr.observation.Event;
+import javax.jcr.observation.EventListener;
+import javax.jcr.observation.ObservationManager;
 
 import java.util.HashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import org.apache.sling.api.resource.LoginException;
@@ -45,6 +50,7 @@ import org.osgi.framework.ServiceReference;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 /**
  * Minimal test of {@link OakTestRepository}.
@@ -104,6 +110,40 @@ public class OakTestRepositoryTest {
         test.setProperty("foo", "bar");
         session.save();
         assertEquals("bar", resource.getValueMap().get("foo", String.class));
+    }
+
+    @Test
+    public void slingAliasChangeEmitsJcrEventWithoutAsyncIndexing() throws Exception {
+        Node content = repository.getSession().getRootNode().addNode("content", "nt:unstructured");
+        Node page = content.addNode("test-page", "nt:unstructured");
+        repository.getSession().save();
+
+        String aliasPropertyPath = page.getPath() + "/sling:alias";
+        CountDownLatch eventLatch = new CountDownLatch(1);
+        ObservationManager obsManager = repository.getSession().getWorkspace().getObservationManager();
+        EventListener listener = events -> {
+            while (events.hasNext()) {
+                try {
+                    if (aliasPropertyPath.equals(events.nextEvent().getPath())) {
+                        eventLatch.countDown();
+                    }
+                } catch (RepositoryException e) {
+                    throw new RuntimeException(e);
+                }
+            }
+        };
+
+        obsManager.addEventListener(
+                listener, Event.PROPERTY_ADDED | Event.PROPERTY_CHANGED, page.getPath(), true, null, null, false);
+
+        try {
+            page.setProperty("sling:alias", new String[] {"my-alias"});
+            repository.getSession().save();
+
+            assertTrue("Expected JCR property event at " + aliasPropertyPath, eventLatch.await(5, TimeUnit.SECONDS));
+        } finally {
+            obsManager.removeEventListener(listener);
+        }
     }
 
     // ---------------------------------------------------------------- helpers
