@@ -76,6 +76,7 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 import static org.junit.Assume.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -348,6 +349,93 @@ public class VanityPathMapEntriesTest extends AbstractMappingMapEntriesTest {
     }
 
     @Test
+    public void test_vanity_path_metacharacters_are_literal() {
+        String[][] cases = {
+            {"$cars", "/$cars", "/cars"},
+            {"/cars+", "/cars+", "/carss"},
+            {"/cars(1)", "/cars(1)", "/cars1"},
+            {"/cars[1]", "/cars[1]", "/cars1"},
+            {"/cars{2}", "/cars{2}", "/carss"},
+            {"/cars|trucks", "/cars|trucks", "/cars"},
+            {"/cars?", "/cars?", "/cars"},
+            {"/cars*", "/cars*", "/carss"},
+            {"/^cars", "/^cars", "/cars"},
+            {"/cars\\E", "/cars\\E", "/carsE"},
+            {"/cars[", "/cars[", "/cars"}
+        };
+        for (String[] testCase : cases) {
+            prepareMapEntriesForSingleVanityPath("/foo/bar", testCase[0]);
+            initializeVanityPaths();
+
+            assertEquals(
+                    List.of(testCase[1]), mapEntries.getVanityPathMappings().get("/foo/bar"));
+            assertVanityResolution("http/localhost.8080" + testCase[1], "/foo/bar.html");
+            assertVanityResolution("https/example.com.443" + testCase[1] + ".print.html", "/foo/bar.print.html");
+            assertNoVanityMatch("http/localhost.8080" + testCase[2]);
+        }
+    }
+
+    @Test
+    public void test_vanity_path_normalization_before_quoting() {
+        for (String vanityPath : List.of(" cars ", "/cars", "foo.+$")) {
+            String expectedPath = vanityPath.equals("foo.+$") ? "/foo" : "/cars";
+            prepareMapEntriesForSingleVanityPath("/foo/bar", vanityPath);
+            initializeVanityPaths();
+
+            assertEquals(
+                    List.of(expectedPath), mapEntries.getVanityPathMappings().get("/foo/bar"));
+            assertVanityResolution("http/localhost.8080" + expectedPath, "/foo/bar.html");
+            assertVanityResolution("http/localhost.8080" + expectedPath + ".json", "/foo/bar.json");
+        }
+    }
+
+    @Test
+    public void test_url_vanity_path_host_and_path_are_literal() {
+        prepareMapEntriesForSingleVanityPath("/foo/bar", "http://example.com:8080/$cars");
+        initializeVanityPaths();
+
+        assertEquals(List.of("/$cars"), mapEntries.getVanityPathMappings().get("/foo/bar"));
+        assertVanityResolution("http/example.com.8080/$cars", "/foo/bar.html");
+        assertVanityResolution("http/example.com.8080/$cars.print.html", "/foo/bar.print.html");
+        assertNoVanityMatch("http/exampleXcomX8080/$cars");
+        assertNoVanityMatch("https/example.com.8080/$cars");
+        assertNoVanityMatch("http/example.com.8081/$cars");
+
+        prepareMapEntriesForSingleVanityPath("/foo/bar", "http://example.com:8080/cars");
+        initializeVanityPaths();
+        assertVanityResolution("http/example.com.8080/cars", "/foo/bar.html");
+        assertNoVanityMatch("http/exampleXcomX8080/cars");
+    }
+
+    @Test
+    public void test_vanity_target_extension_is_literal() {
+        prepareMapEntriesForSingleVanityPath("/foo/bar.t+t", "/cars");
+        initializeVanityPaths();
+
+        assertVanityResolution("http/localhost.8080/cars", "/foo/bar.t+t");
+        assertVanityResolution("http/localhost.8080/cars.t+t", "/foo/bar.t+t");
+        assertNoVanityMatch("http/localhost.8080/cars.ttt");
+    }
+
+    private void assertVanityResolution(String requestPath, String expectedTarget) {
+        Iterator<MapEntry> entries = mapEntries.getResolveMapsIterator(requestPath);
+        while (entries.hasNext()) {
+            String[] result = entries.next().replace(requestPath);
+            if (result != null) {
+                assertEquals(requestPath, List.of(expectedTarget), Arrays.asList(result));
+                return;
+            }
+        }
+        fail("No vanity entry resolved " + requestPath);
+    }
+
+    private void assertNoVanityMatch(String requestPath) {
+        for (MapEntry entry : mapEntries.getResolveMaps()) {
+            assertNull(requestPath + " unexpectedly matched " + entry, entry.replace(requestPath));
+        }
+    }
+
+    @Test
     public void test_simple_dubious_vanity_path() {
         // a dubious vanity path
         String vanityPath = "empty//path//segment";
@@ -496,7 +584,7 @@ public class VanityPathMapEntriesTest extends AbstractMappingMapEntriesTest {
 
         List<MapEntry> entries = mapEntries.getResolveMaps();
 
-        assertEquals(8, entries.size());
+        assertEquals(10, entries.size());
         for (MapEntry entry : entries) {
             if (entry.getPattern().contains("/target/redirectingVanityPath301")) {
                 assertEquals(301, entry.getStatus());
@@ -513,7 +601,7 @@ public class VanityPathMapEntriesTest extends AbstractMappingMapEntriesTest {
             }
         }
 
-        assertEquals(4, getVanityTargets(mapEntries).size());
+        assertEquals(5, getVanityTargets(mapEntries).size());
     }
 
     @Test
@@ -713,15 +801,17 @@ public class VanityPathMapEntriesTest extends AbstractMappingMapEntriesTest {
 
         assertEquals(2, getVanityCounter(mapEntries).longValue());
 
-        // bad vanity
+        // A formerly invalid regex is now a literal vanity path.
         Resource badVanityPath = createMockedResource("/badVanityPath");
         when(badVanityPath.getValueMap()).thenReturn(buildValueMap("sling:vanityPath", "/content/mypage/en-us-{132"));
 
         addResource(mapEntries, "/badVanityPath", new AtomicBoolean());
         assertEquals(++eventCount, mapEntries.vph.vanityEvents.get());
 
-        assertEquals(2, entries.size());
-        assertEquals(1, getVanityTargets(mapEntries).size());
+        entries = mapEntries.getResolveMaps();
+        assertEquals(4, entries.size());
+        assertEquals(2, getVanityTargets(mapEntries).size());
+        assertVanityResolution("http/localhost.8080/content/mypage/en-us-{132", "/badVanityPath.html");
 
         // vanity under jcr:content
         Resource vanityPathOnJcrContentParent = createMockedResource("/vanityPathOnJcrContent");
@@ -733,12 +823,12 @@ public class VanityPathMapEntriesTest extends AbstractMappingMapEntriesTest {
         addResource(mapEntries, "/vanityPathOnJcrContent/jcr:content", new AtomicBoolean());
         assertEquals(++eventCount, mapEntries.vph.vanityEvents.get());
         entries = mapEntries.getResolveMaps();
-        assertEquals(4, entries.size());
+        assertEquals(6, entries.size());
 
-        assertEquals(4, getVanityCounter(mapEntries).longValue());
+        assertEquals(6, getVanityCounter(mapEntries).longValue());
 
         Map<String, List<String>> vanityTargets = getVanityTargets(mapEntries);
-        assertEquals(2, vanityTargets.size());
+        assertEquals(3, vanityTargets.size());
 
         assertNull(vanityTargets.get("/vanityPathOnJcrContent/jcr:content"));
         assertNotNull(vanityTargets.get("/vanityPathOnJcrContent"));
@@ -762,15 +852,17 @@ public class VanityPathMapEntriesTest extends AbstractMappingMapEntriesTest {
 
         assertEquals(2, getVanityCounter(mapEntries).longValue());
 
-        // bad vanity
+        // A formerly invalid regex is now a literal vanity path.
         Resource badVanityPath = createMockedResource("/badVanityPath");
         when(badVanityPath.getValueMap()).thenReturn(buildValueMap("sling:vanityPath", "/content/mypage/en-us-{132"));
 
         addResource(mapEntries, "/badVanityPath", new AtomicBoolean());
 
-        assertEquals(2, entries.size());
+        entries = mapEntries.getResolveMaps();
+        assertEquals(4, entries.size());
 
-        assertEquals(1, getVanityTargets(mapEntries).size());
+        assertEquals(2, getVanityTargets(mapEntries).size());
+        assertVanityResolution("http/localhost.8080/content/mypage/en-us-{132", "/badVanityPath.html");
 
         // vanity under jcr:content
         Resource vanityPathOnJcrContentParent = createMockedResource("/vanityPathOnJcrContent");
@@ -782,12 +874,12 @@ public class VanityPathMapEntriesTest extends AbstractMappingMapEntriesTest {
         addResource(mapEntries, "/vanityPathOnJcrContent/jcr:content", new AtomicBoolean());
 
         entries = mapEntries.getResolveMaps();
-        assertEquals(4, entries.size());
+        assertEquals(6, entries.size());
 
-        assertEquals(4, getVanityCounter(mapEntries).longValue());
+        assertEquals(6, getVanityCounter(mapEntries).longValue());
 
         Map<String, List<String>> vanityTargets = getVanityTargets(mapEntries);
-        assertEquals(2, vanityTargets.size());
+        assertEquals(3, vanityTargets.size());
 
         assertNull(vanityTargets.get("/vanityPathOnJcrContent/jcr:content"));
         assertNotNull(vanityTargets.get("/vanityPathOnJcrContent"));
@@ -1236,12 +1328,16 @@ public class VanityPathMapEntriesTest extends AbstractMappingMapEntriesTest {
 
         if (withExtension) {
             assertEquals(
-                    "^[^/]+/[^/]+/target/justVanityPath\\.txt", entries.get(0).getPattern());
-            assertEquals("^[^/]+/[^/]+/target/justVanityPath$", entries.get(1).getPattern());
+                    "^[^/]+/[^/]+\\Q/target/justVanityPath\\E\\.\\Qtxt\\E",
+                    entries.get(0).getPattern());
+            assertEquals(
+                    "^[^/]+/[^/]+\\Q/target/justVanityPath\\E$", entries.get(1).getPattern());
         } else {
             assertEquals(
-                    "^[^/]+/[^/]+/target/justVanityPath(\\..*)", entries.get(0).getPattern());
-            assertEquals("^[^/]+/[^/]+/target/justVanityPath$", entries.get(1).getPattern());
+                    "^[^/]+/[^/]+\\Q/target/justVanityPath\\E(\\..*)",
+                    entries.get(0).getPattern());
+            assertEquals(
+                    "^[^/]+/[^/]+\\Q/target/justVanityPath\\E$", entries.get(1).getPattern());
         }
 
         assertEquals(expected, getVanityCounter(mapEntries).longValue());
