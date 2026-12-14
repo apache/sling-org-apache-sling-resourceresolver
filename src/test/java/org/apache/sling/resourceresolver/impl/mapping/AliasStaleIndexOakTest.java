@@ -144,9 +144,7 @@ public class AliasStaleIndexOakTest {
 
     @After
     public void tearDown() {
-        if (resolver != null) {
-            resolver.close();
-        }
+
         // the activator is not a service, so OSGi Mock does not deactivate it on shutdown;
         // this also closes the resource resolver of an alias initialization that is still running
         if (activator != null) {
@@ -217,10 +215,10 @@ public class AliasStaleIndexOakTest {
         createIndexedAliasesAndChange(false, indexVersion, changes);
         startResourceResolver();
 
-        if (indexVersion == 3) {
+        if (indexVersion == 3 && pagingMode == QueryBuildHelper.PagingBehavior.PAGED_FIRST) {
             try {
                 assertAliasInitializationCompleted();
-                assertAllAliasesResolve(false, changes);
+                // should never get here because for PAGING_FIRST, this is suppoed to fail
                 fail("assertAliasInitializationCompleted is supposed to fail with paging mode " + this.pagingMode);
 
             } catch (AssertionError expected) {
@@ -264,11 +262,22 @@ public class AliasStaleIndexOakTest {
         repository.runAsyncIndexing();
 
         String expectedIndexName = "slingResourceResolver-" + indexVersion;
-        String plan = repository.explain(
-                "SELECT * from [nt:base] where [sling:alias] is not null and if(exists([sling:alias]), path(), null) > '%s'");
+
+        // PAGED_FIRST should use index3, but switch to index4 when present
+        String plan3 = repository.explain(
+                "SELECT [sling:alias] FROM [nt:base] WHERE [sling:alias] IS NOT NULL AND FIRST([sling:alias]) >= '' ORDER BY FIRST([sling:alias])");
         assertTrue(
-                "Plan should contain expected index name: " + expectedIndexName + ", but got: " + plan,
-                plan.contains((expectedIndexName)));
+                "Plan should contain expected index name: " + expectedIndexName + ", but got: " + plan3,
+                plan3.contains((expectedIndexName)));
+
+        // PAGED_PATH needs index4
+        if (indexVersion == 4) {
+            String plan4 = repository.explain(
+                    "SELECT [sling:alias] FROM [nt:base] WHERE [sling:alias] IS NOT NULL AND if(exists([sling:alias]), path(), null) >= '' ORDER BY if(exists([sling:alias]), path(), null)");
+            assertTrue(
+                    "Plan should contain expected index name: " + expectedIndexName + ", but got: " + plan4,
+                    plan4.contains((expectedIndexName)));
+        }
 
         for (Map.Entry<Integer, String[]> change : changes.entrySet()) {
             repository.getSession().getNode(nodePath(change.getKey())).setProperty("sling:alias", change.getValue());
