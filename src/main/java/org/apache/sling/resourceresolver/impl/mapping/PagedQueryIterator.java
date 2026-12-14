@@ -110,7 +110,7 @@ public class PagedQueryIterator implements Iterator<Resource> {
     private void sanityChecksOnResult(Resource resource, String value) {
         if (value.compareTo(lastKey) < 0) {
             log.warn(
-                    "unexpected query result at index {} in page {}, property name '{}', got '{}', despite querying for > '{}'"
+                    "unexpected query result at index {} in page {}, property name '{}', got '{}'{}, despite querying for > '{}'"
                             + " (the async index may not yet reflect the current property value)",
                     indexInPage,
                     (page - 1),
@@ -121,7 +121,7 @@ public class PagedQueryIterator implements Iterator<Resource> {
         }
         if (lastValue != null && value.compareTo(lastValue) < 0) {
             log.warn(
-                    "unexpected query result at index {} in page {}, property name '{}', got '{}', last value was '{}'"
+                    "unexpected query result at index {} in page {}, property name '{}', got '{}'{}, last value was '{}'"
                             + " (the async index may not yet reflect the current property value)",
                     indexInPage,
                     (page - 1),
