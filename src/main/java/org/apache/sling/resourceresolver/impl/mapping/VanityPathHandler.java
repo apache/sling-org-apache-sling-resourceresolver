@@ -505,7 +505,7 @@ public class VanityPathHandler {
                 String queryStringWithSort =
                         baseQueryString + " AND FIRST([sling:vanityPath]) >= '%s' ORDER BY FIRST([sling:vanityPath])";
                 it = new PagedQueryIterator(
-                        "vanity path", PROP_VANITY_PATH, PAGING_BEHAVIOUR, resolver, queryStringWithSort, 2000);
+                        "vanity path", PROP_VANITY_PATH, PagingBehavior.PAGED_FIRST, resolver, queryStringWithSort, 2000);
             } catch (QuerySyntaxException ex) {
                 log.debug("sort with first() not supported, falling back to base query", ex);
                 it = queryUnpaged(baseQueryString, resolver);
