@@ -108,29 +108,28 @@ public class PagedQueryIterator implements Iterator<Resource> {
         }
     }
 
-    // check for results where values or keys change in an unexpected way
+    private void logUnexpectedOrder(String value, String reasonClause, String expected, Resource resource) {
+        log.warn(
+                "unexpected query result at index {} in page {}, property name '{}', got '{}'{}, " + reasonClause
+                        + " (the async index may not yet reflect the current property value)",
+                indexInPage,
+                page - 1, // page is incremented in nextPage(), so active page index is page - 1
+                propertyName,
+                value,
+                getDiagInformationWhenNotString(resource), // adds type info if the property is not a string/string[]
+                expected);
+    }
+
+    // Check that incoming values stay non-decreasing (sorted) during paged iteration
     private void sanityChecksOnResult(Resource resource, String value) {
+        // Verify the result is at or after the paging cursor (lastKey) used to build this page's query
         if (value.compareTo(lastKey) < 0) {
-            log.warn(
-                    "unexpected query result at index {} in page {}, property name '{}', got '{}'{}, despite querying for >= '{}'"
-                            + " (the async index may not yet reflect the current property value)",
-                    indexInPage,
-                    (page - 1),
-                    propertyName,
-                    value,
-                    getDiagInformationWhenNotString(resource),
-                    lastKey);
+            logUnexpectedOrder(value, "despite querying for >= '{}'", lastKey, resource);
         }
+
+        // Verify the stream did not step backward relative to the immediately preceding item
         if (lastValue != null && value.compareTo(lastValue) < 0) {
-            log.warn(
-                    "unexpected query result at index {} in page {}, property name '{}', got '{}'{}, last value was '{}'"
-                            + " (the async index may not yet reflect the current property value)",
-                    indexInPage,
-                    (page - 1),
-                    propertyName,
-                    value,
-                    getDiagInformationWhenNotString(resource),
-                    lastValue);
+            logUnexpectedOrder(value, "last value was '{}'", lastValue, resource);
         }
     }
 
