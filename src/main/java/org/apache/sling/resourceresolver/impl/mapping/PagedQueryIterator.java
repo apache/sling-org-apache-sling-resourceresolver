@@ -92,15 +92,17 @@ public class PagedQueryIterator implements Iterator<Resource> {
         page += 1;
     }
 
+    // Returns diagnostic information when the property has an unexpected type (empty when nothing to report)
     private String getDiagInformationWhenNotString(Resource resource) {
         if (pagingBehavior == QueryBuildHelper.PagingBehavior.PAGED_PATH) {
-            return ""; // (no check needed)
+            return ""; // no check needed as paging happens by path, not property value
         } else {
             Object value = resource.getValueMap().get(propertyName);
             if (value == null || value instanceof String[] || value instanceof String) {
-                // all good
+                // all good: it's a string (or string array)
                 return "";
             } else {
+                // it's unexpected as property value, return dianostics
                 return " (type: '" + value.getClass() + "')";
             }
         }
