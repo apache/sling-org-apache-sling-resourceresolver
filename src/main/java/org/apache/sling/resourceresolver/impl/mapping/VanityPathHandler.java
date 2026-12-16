@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import org.apache.commons.collections4.map.LRUMap;
@@ -650,7 +651,7 @@ public class VanityPathHandler {
                 }
 
                 hasVanityPath = true;
-                final String url = result[0] + result[1];
+                final String url = result[0] + Pattern.quote(result[1]);
                 final String redirect = redirectTarget.getPath();
                 final String redirectName = redirectTarget.getName();
 
@@ -677,7 +678,8 @@ public class VanityPathHandler {
 
                         // 2. entry with extension
                         // ("\\." matches a single dot)
-                        entry2 = createMapEntry(url + "\\." + extension, httpStatus, vanityOrder, redirect);
+                        entry2 = createMapEntry(
+                                url + "\\." + Pattern.quote(extension), httpStatus, vanityOrder, redirect);
                     } else {
                         // name without extension
 
@@ -743,7 +745,7 @@ public class VanityPathHandler {
         if (info.contains(":/")) {
             try {
                 final URL u = new URL(info);
-                prefix = u.getProtocol() + '/' + u.getHost() + '.' + u.getPort();
+                prefix = Pattern.quote(u.getProtocol() + '/' + u.getHost() + '.' + u.getPort());
                 path = u.getPath();
             } catch (final MalformedURLException e) {
                 log.warn("Ignoring malformed vanity path '{}' on {}", info, sourcePath);
