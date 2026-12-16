@@ -39,6 +39,7 @@ public class PagedQueryIterator implements Iterator<Resource> {
 
     private final String subject;
     private final String propertyName;
+    private final QueryBuildHelper.PagingBehavior pagingBehavior;
     private final ResourceResolver resolver;
     private final String query;
     private final int pageSize;
@@ -64,9 +65,15 @@ public class PagedQueryIterator implements Iterator<Resource> {
      * @param pageSize page size (start a new query after page size is exceeded)
      */
     public PagedQueryIterator(
-            String subject, String propertyName, ResourceResolver resolver, String query, int pageSize) {
+            String subject,
+            String propertyName,
+            QueryBuildHelper.PagingBehavior pagingBehavior,
+            ResourceResolver resolver,
+            String query,
+            int pageSize) {
         this.subject = subject;
         this.propertyName = propertyName;
+        this.pagingBehavior = pagingBehavior;
         this.resolver = resolver;
         this.query = query;
         this.pageSize = pageSize;
@@ -85,13 +92,44 @@ public class PagedQueryIterator implements Iterator<Resource> {
         page += 1;
     }
 
-    private static String getDiagInformationWhenNotString(ValueMap valueMap, String propertyName) {
-        Object value = valueMap.get(propertyName);
-        if (value == null || value instanceof String[] || value instanceof String) {
-            // all good
-            return "";
+    // Returns diagnostic information when the property has an unexpected type (empty when nothing to report)
+    private String getDiagInformationWhenNotString(Resource resource) {
+        if (pagingBehavior == QueryBuildHelper.PagingBehavior.PAGED_PATH) {
+            return ""; // no check needed as paging happens by path, not property value
         } else {
-            return " (type: '" + value.getClass() + "')";
+            Object value = resource.getValueMap().get(propertyName);
+            if (value == null || value instanceof String[] || value instanceof String) {
+                // all good: it's a string (or string array)
+                return "";
+            } else {
+                // it's unexpected as property value, return dianostics
+                return " (type: '" + value.getClass() + "')";
+            }
+        }
+    }
+
+    private void logUnexpectedOrder(String value, String reasonClause, String expected, Resource resource) {
+        log.warn(
+                "unexpected query result at index {} in page {}, property name '{}', got '{}'{}, " + reasonClause
+                        + " (the async index may not yet reflect the current property value)",
+                indexInPage,
+                page - 1, // page is incremented in nextPage(), so active page index is page - 1
+                propertyName,
+                value,
+                getDiagInformationWhenNotString(resource), // adds type info if the property is not a string/string[]
+                expected);
+    }
+
+    // Check that incoming values stay non-decreasing (sorted) during paged iteration
+    private void sanityChecksOnResult(Resource resource, String value) {
+        // Verify the result is at or after the paging cursor (lastKey) used to build this page's query
+        if (value.compareTo(lastKey) < 0) {
+            logUnexpectedOrder(value, "despite querying for >= '{}'", lastKey, resource);
+        }
+
+        // Verify the stream did not step backward relative to the immediately preceding item
+        if (lastValue != null && value.compareTo(lastValue) < 0) {
+            logUnexpectedOrder(value, "last value was '{}'", lastValue, resource);
         }
     }
 
@@ -100,33 +138,21 @@ public class PagedQueryIterator implements Iterator<Resource> {
         count += 1;
         indexInPage += 1;
 
-        final ValueMap valueMap = resource.getValueMap();
-        final String[] values = valueMap.get(propertyName, defaultValue);
+        String value = null;
 
-        if (values.length > 0) {
-            String value = values[0];
-            if (value.compareTo(lastKey) < 0) {
-                log.warn(
-                        "unexpected query result at index {} in page {}, property name '{}', got '{}'{}, despite querying for > '{}'"
-                                + " (the async index may not yet reflect the current property value)",
-                        indexInPage,
-                        (page - 1),
-                        propertyName,
-                        value,
-                        getDiagInformationWhenNotString(valueMap, propertyName),
-                        lastKey);
+        if (pagingBehavior == QueryBuildHelper.PagingBehavior.PAGED_PATH) {
+            value = resource.getPath();
+        } else {
+            // first value of multivalued property
+            ValueMap valueMap = resource.getValueMap();
+            String[] values = valueMap.get(propertyName, defaultValue);
+            if (values.length > 0) {
+                value = values[0];
             }
-            if (lastValue != null && value.compareTo(lastValue) < 0) {
-                log.warn(
-                        "unexpected query result at index {} in page {}, property name '{}', got '{}'{}, last value was '{}'"
-                                + " (the async index may not yet reflect the current property value)",
-                        indexInPage,
-                        (page - 1),
-                        propertyName,
-                        value,
-                        getDiagInformationWhenNotString(valueMap, propertyName),
-                        lastValue);
-            }
+        }
+
+        if (value != null) {
+            sanityChecksOnResult(resource, value);
 
             // keep information about large key counts
             if (value.equals(lastValue)) {
@@ -146,7 +172,15 @@ public class PagedQueryIterator implements Iterator<Resource> {
                 nextPage();
                 return getNext();
             }
+
             lastValue = value;
+        } else {
+            // Oops? No value returned?
+            log.warn(
+                    "Query result does not contain expected value on '{}' for ('{}'/{})",
+                    resource.getPath(),
+                    propertyName,
+                    pagingBehavior);
         }
 
         return resource;
