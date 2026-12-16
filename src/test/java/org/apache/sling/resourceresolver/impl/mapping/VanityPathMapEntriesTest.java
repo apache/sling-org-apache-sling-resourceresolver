@@ -114,9 +114,9 @@ public class VanityPathMapEntriesTest extends AbstractMappingMapEntriesTest {
     public static Collection<Object[]> data() {
         boolean maxEntriesOnStartup = true, cacheInitInBackground = true;
         return List.of(new Object[][] {
-            {!maxEntriesOnStartup, cacheInitInBackground, PagingBehavior.PAGED},
-            {maxEntriesOnStartup, cacheInitInBackground, PagingBehavior.PAGED},
-            {maxEntriesOnStartup, !cacheInitInBackground, PagingBehavior.PAGED},
+            {!maxEntriesOnStartup, cacheInitInBackground, PagingBehavior.PAGED_FIRST},
+            {maxEntriesOnStartup, cacheInitInBackground, PagingBehavior.PAGED_FIRST},
+            {maxEntriesOnStartup, !cacheInitInBackground, PagingBehavior.PAGED_FIRST},
             {maxEntriesOnStartup, !cacheInitInBackground, PagingBehavior.UNPAGED}
         });
     }
@@ -1485,7 +1485,7 @@ public class VanityPathMapEntriesTest extends AbstractMappingMapEntriesTest {
                 matchesPagedQuery(query) && this.pagingMode == PagingBehavior.UNPAGED);
         assertFalse(
                 "Should not get here when VanityPathHandler is configured to page, query was: " + query,
-                matchesUnpagedQuery(query) && this.pagingMode == PagingBehavior.PAGED);
+                matchesUnpagedQuery(query) && this.pagingMode == PagingBehavior.PAGED_FIRST);
     }
 
     // used for paged query of all
