@@ -233,6 +233,33 @@ public class MapEntryTest {
         assertEquals("/content/foo.json", redirects[1]);
     }
 
+    /**
+     * SLING-13433 - a redirect ending with a slash combined with a remainder starting with a slash
+     * must not result in a double slash.
+     */
+    @Test
+    public void test_replace_no_double_slash() {
+        // pattern without trailing slash, so the remainder starts with "/"
+        MapEntry mapEntry = new MapEntry("^[^/]+/[^/]+", -1, false, 5, "/", "/content/", "/content");
+        String[] redirects = mapEntry.replace("http/localhost.8080/bin/foo.json");
+        assertEquals(3, redirects.length);
+        assertEquals("/bin/foo.json", redirects[0]);
+        assertEquals("/content/bin/foo.json", redirects[1]);
+        assertEquals("/content/bin/foo.json", redirects[2]);
+
+        // only the root remains
+        redirects = mapEntry.replace("http/localhost.8080/");
+        assertEquals("/", redirects[0]);
+        assertEquals("/content/", redirects[1]);
+        assertEquals("/content/", redirects[2]);
+
+        // nothing remains
+        redirects = mapEntry.replace("http/localhost.8080");
+        assertEquals("/", redirects[0]);
+        assertEquals("/content/", redirects[1]);
+        assertEquals("/content", redirects[2]);
+    }
+
     private void assertEqualUri(String expected, String uriPath) {
         String uri = MapEntry.toURI(uriPath);
         assertNotNull("Failed converting " + uriPath, uri);

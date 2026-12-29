@@ -274,19 +274,31 @@ public class MapEntry implements Comparable<MapEntry> {
             for (int i = 0; i < redirects.length; i++) {
                 try {
                     String redirect = redirects[i];
-                    // SLING-7881 - if the value is a selector on the root resource then the
-                    // result will need to remove the trailing slash from the path
-                    if (redirect.length() > 1 && redirect.endsWith("/")) {
-                        if (value.length() > m.end()) {
-                            if ('.' == value.charAt(m.end())) {
-                                // the suffix starts with a dot and the redirect prefix ends with
-                                // a slash so we need to remove the trailing slash from the prefix
-                                // value to make a valid path when they are combined.
-                                //
-                                // for example: http/localhost.8080/.2.json should become /content.2.json
-                                //   instead of /content/.2.json
-                                redirect = redirect.substring(0, redirect.length() - 1);
-                            }
+                    if (redirect.endsWith("/") && value.length() > m.end()) {
+                        final char next = value.charAt(m.end());
+
+                        // SLING-7881 - if the value is a selector on the root resource then the
+                        // result will need to remove the trailing slash from the path.
+                        //
+                        // the suffix starts with a dot and the redirect prefix ends with
+                        // a slash so we need to remove the trailing slash from the prefix
+                        // value to make a valid path when they are combined.
+                        //
+                        // for example: http/localhost.8080/.2.json should become /content.2.json
+                        //   instead of /content/.2.json
+                        final boolean selectorOnPrefix = redirect.length() > 1 && '.' == next;
+
+                        // SLING-13433 - the suffix starts with a slash and the redirect prefix ends
+                        // with a slash, so combining them would result in a double slash in the
+                        // resource path (external redirect URLs are intentionally left untouched).
+                        //
+                        // for example: http/localhost.8080 + /bin/foo.json with a redirect to "/"
+                        //   should become /bin/foo.json instead of //bin/foo.json
+                        final boolean doubleSlashOnPrefix = '/' == next && isInternal();
+
+                        // in both cases the fix is the same: drop the redirect's trailing slash
+                        if (selectorOnPrefix || doubleSlashOnPrefix) {
+                            redirect = redirect.substring(0, redirect.length() - 1);
                         }
                     }
                     results.add(m.replaceFirst(redirect));
